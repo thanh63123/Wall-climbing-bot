@@ -2,107 +2,918 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-<title>🤖 Robot Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08090c" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>CLIMBER-04 // ESP32 4WD Control Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
   :root {
-    --bg:       #0f1117;
-    --surface:  #1a1d2e;
-    --border:   #2d3155;
-    --accent:   #4f8ef7;
-    --accent2:  #7c3aed;
-    --ok:       #22c55e;
-    --warn:     #f59e0b;
-    --danger:   #ef4444;
-    --text:     #e2e8f0;
-    --muted:    #64748b;
-    --btn-r:    12px;
+    --bg: #08090c;
+    --bg-grid: rgba(255, 255, 255, 0.028);
+    --panel: #111318;
+    --panel-2: #161922;
+    --well: #0a0c10;
+    --border: #232834;
+    --border-strong: #32394a;
+    --accent: #ff5a1f;
+    --accent-bright: #ff7e47;
+    --accent-dim: rgba(255, 90, 31, 0.16);
+    --accent-glow: rgba(255, 90, 31, 0.35);
+    --ok: #10b981;
+    --ok-dim: rgba(16, 185, 129, 0.15);
+    --warn: #f59e0b;
+    --warn-dim: rgba(245, 158, 11, 0.15);
+    --danger: #ef4444;
+    --danger-dim: rgba(239, 68, 68, 0.16);
+    --text: #f1f5f9;
+    --text-2: #94a3b8;
+    --muted: #5a6478;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --joy-size: 260px;
+    --knob-size: 82px;
+    --font-ui: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  }
+
+  html, body {
+    height: 100%;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    background: var(--bg);
-    color: var(--text);
+    background-image:
+      radial-gradient(ellipse 75% 40% at 50% -12%, rgba(255, 90, 31, 0.11), transparent 70%),
+      linear-gradient(var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
+  }
+
+  button {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+  }
+
+  .topbar {
+    display: flex;
     align-items: center;
-    padding: 1.5rem 1rem 2rem;
-    gap: 1.25rem;
-    overscroll-behavior: none;
-  }
-
-  h1 { font-size: 1.5rem; letter-spacing: .05em; }
-  h1 span { color: var(--accent); }
-
-  #statusBar {
-    width: 100%; max-width: 440px;
-    background: var(--surface);
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: var(--btn-r);
-    padding: .6rem 1rem;
-    display: flex; align-items: center; gap: .6rem;
-    font-size: .85rem;
+    border-radius: var(--radius);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35);
+    flex-wrap: wrap;
   }
-  #dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: var(--muted); flex-shrink: 0;
-    transition: background .4s;
-  }
-  #dot.ok     { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-  #dot.warn   { background: var(--warn); }
-  #dot.error  { background: var(--danger); }
 
-  .card {
-    width: 100%; max-width: 440px;
-    background: var(--surface);
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: linear-gradient(145deg, #1d222e, #0e1016);
+    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .brand-mark svg {
+    width: 22px;
+    height: 22px;
+    color: var(--accent);
+  }
+
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+    min-width: 0;
+  }
+
+  .brand-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .brand-ver {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-dim);
+    border: 1px solid rgba(255, 90, 31, 0.3);
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+  }
+
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    margin-top: 3px;
+  }
+
+  .hud-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    background: var(--well);
     border: 1px solid var(--border);
-    border-radius: var(--btn-r);
-    padding: 1rem 1.25rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.73rem;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  .card h2 { font-size: .9rem; color: var(--muted); margin-bottom: .75rem; text-transform: uppercase; letter-spacing: .08em; }
-  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-  .fields label { font-size: .78rem; color: var(--muted); display: flex; flex-direction: column; gap: .25rem; }
-  .fields input {
-    background: var(--bg); border: 1px solid var(--border);
-    color: var(--text); border-radius: 6px;
-    padding: .4rem .6rem; font-size: .85rem; outline: none;
-    transition: border-color .2s;
+
+  .pill-btn {
+    cursor: pointer;
+    transition: border-color 0.16s, background 0.16s;
   }
-  .fields input:focus { border-color: var(--accent); }
-  .full { grid-column: 1 / -1; }
 
-  .slider-row { display: flex; align-items: center; gap: .75rem; }
-  #speedVal { font-size: .85rem; min-width: 3ch; text-align: right; color: var(--accent); font-weight: 600; }
-  input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
-
-  #connectBtn {
-    margin-top: .85rem; width: 100%;
-    padding: .55rem; border-radius: 8px;
-    background: var(--accent); color: #fff;
-    border: none; cursor: pointer; font-size: .9rem; font-weight: 600;
-    transition: opacity .2s, background .2s;
+  .pill-btn:hover {
+    border-color: var(--border-strong);
   }
-  #connectBtn:hover { opacity: .85; }
-  #connectBtn.disconnect { background: var(--danger); }
 
-  .joy-wrap {
+  .pill-label {
+    color: var(--muted);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+  }
+
+  .pill-val {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .pill.ok {
+    border-color: rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.09);
+    color: var(--ok);
+  }
+
+  .pill.warn {
+    border-color: rgba(245, 158, 11, 0.4);
+    background: rgba(245, 158, 11, 0.09);
+    color: var(--warn);
+  }
+
+  .pill.error {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--danger);
+  }
+
+  .led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: background 0.25s, box-shadow 0.25s;
+  }
+
+  .led.ok {
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+    animation: pulse-ok 2s infinite;
+  }
+
+  .led.warn {
+    background: var(--warn);
+    box-shadow: 0 0 8px var(--warn);
+    animation: pulse-warn 0.9s infinite;
+  }
+
+  .led.error {
+    background: var(--danger);
+    box-shadow: 0 0 8px var(--danger);
+  }
+
+  @keyframes pulse-ok {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  @keyframes pulse-warn {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.75); opacity: 0.4; }
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .land-nav {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+  }
+
+  .land-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-ui);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .land-tab.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .btn-swap {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text-2);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .btn-swap.active {
+    border-color: var(--accent);
+    color: var(--accent-bright);
+    background: var(--accent-dim);
+  }
+
+  .btn-quick-connect {
+    padding: 7px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 0.1s, filter 0.18s, background 0.18s, border-color 0.18s;
+  }
+
+  .btn-quick-connect:hover {
+    filter: brightness(1.08);
+  }
+
+  .btn-quick-connect:active {
+    transform: scale(0.97);
+  }
+
+  .btn-quick-connect.disconnect {
+    background: var(--danger-dim);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fca5a5;
+  }
+
+  .btn-quick-connect.disconnect:hover {
+    background: var(--danger);
+    color: #fff;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 310px minmax(360px, 1fr) 330px;
+    gap: 14px;
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 10px 28px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    position: relative;
+  }
+
+  .panel-grow {
+    flex: 1;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+
+  .panel-title::before {
+    content: '';
+    width: 3px;
+    height: 13px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .panel-tag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 94px;
+    gap: 10px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field.full {
+    grid-column: 1 / -1;
+  }
+
+  .field label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+
+  .field input {
+    width: 100%;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    padding: 9px 10px;
+    outline: none;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+
+  .field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-dim);
+  }
+
+  .sub-topic-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    background: var(--well);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .sub-topic-row span:first-child {
+    color: var(--muted);
+  }
+
+  .sub-topic-row b {
+    color: var(--ok);
+    font-weight: 600;
+  }
+
+  .mobile-link-note {
+    display: none;
+    font-family: var(--font-mono);
+    font-size: 0.71rem;
+    line-height: 1.5;
+    color: var(--text-2);
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+
+  .mobile-link-note b {
+    color: var(--accent-bright);
+  }
+
+  .btn-primary {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--accent);
+    background: linear-gradient(180deg, #ff6933, var(--accent));
+    color: #fff;
+    font-family: var(--font-ui);
+    font-size: 0.86rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(255, 90, 31, 0.28);
+    transition: transform 0.1s, filter 0.18s, background 0.18s, border-color 0.18s, box-shadow 0.18s;
+  }
+
+  .btn-primary:hover {
+    filter: brightness(1.07);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.985);
+  }
+
+  .btn-primary.disconnect {
+    background: linear-gradient(180deg, #dc2626, #b91c1c);
+    border-color: var(--danger);
+    box-shadow: 0 4px 16px rgba(239, 68, 68, 0.25);
+  }
+
+  .speed-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .speed-big {
+    font-family: var(--font-mono);
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .speed-unit {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-weight: 500;
+    margin-left: 4px;
+  }
+
+  .speed-pct {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-dim);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slider-shell {
+    position: relative;
+    padding: 6px 0;
+    touch-action: none;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 9px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--pct, 100%), #1e2330 var(--pct, 100%), #1e2330 100%);
+    outline: none;
+    cursor: pointer;
+    border: 1px solid var(--border);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #f8fafc, #cbd5e1);
+    border: 2px solid var(--accent);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), 0 0 10px var(--accent-glow);
+    cursor: grab;
+    transition: transform 0.12s;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:active {
+    transform: scale(1.12);
+    cursor: grabbing;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #f8fafc, #cbd5e1);
+    border: 2px solid var(--accent);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    cursor: grab;
+  }
+
+  .slider-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .preset-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .preset-btn {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-2);
+    padding: 8px 6px;
+    cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: .9rem;
+    gap: 2px;
+    transition: border-color 0.16s, background 0.16s, color 0.16s;
+  }
+
+  .preset-btn strong {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .preset-btn span {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .preset-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .preset-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent-bright);
+  }
+
+  .preset-btn.active span {
+    color: var(--text);
+  }
+
+  .land-mini-telemetry {
+    display: none;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .land-stat {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .land-stat span {
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+
+  .land-stat b {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  .btn-stop-land {
+    display: none;
+  }
+
+  .key-legend {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-2);
+  }
+
+  .key-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+  }
+
+  .key-row kbd {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 6px;
+  }
+
+  .drive-deck {
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .deck-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .seg-tabs {
+    display: inline-flex;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .seg-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-ui);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s;
+  }
+
+  .seg-tab.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(255, 90, 31, 0.3);
+  }
+
+  .telemetry-chips {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .t-chip {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .t-chip-lbl {
+    font-family: var(--font-mono);
+    font-size: 0.63rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .t-chip-val {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .t-chip-val.pos { color: var(--ok); }
+  .t-chip-val.neg { color: var(--warn); }
+  .t-chip-val.act { color: var(--accent-bright); }
+
+  .mobile-track-strip {
+    display: none;
+    width: 100%;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .mini-track {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+
+  .mini-track-lbl {
+    color: var(--muted);
+    font-weight: 700;
+    width: 14px;
+  }
+
+  .mini-track-rail {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    background: #161b26;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .mini-track-mid {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border-strong);
+  }
+
+  .mini-track-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--ok);
+    border-radius: 999px;
+    transition: left 0.07s linear, width 0.07s linear, background 0.12s;
+  }
+
+  .mini-track-val {
+    min-width: 4ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .control-stage {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(var(--joy-size) + 28px);
+    position: relative;
+  }
+
+  .stage-view {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .stage-view.active {
+    display: flex;
+  }
+
+  .joy-housing {
+    position: relative;
+    width: calc(var(--joy-size) + 22px);
+    height: calc(var(--joy-size) + 22px);
+    border-radius: 50%;
+    padding: 11px;
+    background: linear-gradient(145deg, #1b202b, #0c0e13);
+    border: 1px solid var(--border-strong);
+    box-shadow:
+      0 18px 40px rgba(0, 0, 0, 0.6),
+      inset 0 1px 1px rgba(255, 255, 255, 0.07);
+    display: grid;
+    place-items: center;
   }
 
   #joystick {
     position: relative;
-    width: 240px;
-    height: 240px;
+    width: var(--joy-size);
+    height: var(--joy-size);
     border-radius: 50%;
-    background: radial-gradient(circle at center, #1e2238 0%, var(--surface) 70%, #131626 100%);
-    border: 2px solid var(--border);
-    box-shadow: inset 0 0 24px rgba(0, 0, 0, .45);
+    background:
+      radial-gradient(circle at 50% 50%, #151923 0%, #0d1016 58%, #07090d 100%);
+    border: 1.5px solid #2a3142;
+    box-shadow: inset 0 6px 26px rgba(0, 0, 0, 0.85);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -110,238 +921,1434 @@
     user-select: none;
     -webkit-user-select: none;
     cursor: grab;
-    transition: border-color .15s, box-shadow .15s;
+    transition: border-color 0.16s, box-shadow 0.16s;
+    overflow: hidden;
   }
 
   #joystick.active {
     border-color: var(--accent);
-    box-shadow: inset 0 0 24px rgba(0, 0, 0, .45), 0 0 18px rgba(79, 142, 247, .35);
+    box-shadow:
+      inset 0 6px 26px rgba(0, 0, 0, 0.85),
+      0 0 28px rgba(255, 90, 31, 0.25);
     cursor: grabbing;
   }
 
-  #joystick::before,
-  #joystick::after {
-    content: '';
+  .joy-svg {
     position: absolute;
-    background: rgba(100, 116, 139, .2);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
   }
-  #joystick::before { width: 1px; height: 80%; }
-  #joystick::after  { height: 1px; width: 80%; }
 
-  .joy-mark {
+  .joy-dir {
     position: absolute;
-    font-size: .75rem;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     color: var(--muted);
     pointer-events: none;
-    opacity: .65;
+    transition: color 0.12s;
   }
-  .joy-n { top: 10px; }
-  .joy-s { bottom: 10px; }
-  .joy-w { left: 12px; }
-  .joy-e { right: 12px; }
+
+  .joy-dir.n { top: 9px; }
+  .joy-dir.s { bottom: 9px; }
+  .joy-dir.w { left: 11px; }
+  .joy-dir.e { right: 11px; }
+  .joy-dir.lit { color: var(--accent-bright); text-shadow: 0 0 8px var(--accent-glow); }
 
   #knob {
-    width: 82px;
-    height: 82px;
+    position: relative;
+    z-index: 3;
+    width: var(--knob-size);
+    height: var(--knob-size);
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #6ba3ff, var(--accent) 55%, var(--accent2) 100%);
-    border: 2px solid rgba(255, 255, 255, .25);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, .55), 0 0 12px rgba(79, 142, 247, .45);
+    background:
+      radial-gradient(circle at 32% 28%, #3a4254 0%, #202531 45%, #12151c 100%);
+    border: 2px solid #475066;
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.75),
+      inset 0 2px 3px rgba(255, 255, 255, 0.15),
+      0 0 0 3px rgba(255, 90, 31, 0.12);
     pointer-events: none;
     will-change: transform;
-    transition: transform .08s ease-out;
+    transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.12s, box-shadow 0.12s;
+    display: grid;
+    place-items: center;
   }
+
+  #knob::before {
+    content: '';
+    width: 54%;
+    height: 54%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 60% 65%, #242a38, #0d1016 78%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.8);
+  }
+
+  #knob::after {
+    content: '';
+    position: absolute;
+    width: 14%;
+    height: 14%;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    opacity: 0.82;
+    transition: transform 0.12s, opacity 0.12s;
+  }
+
   #joystick.active #knob {
     transition: none;
+    border-color: var(--accent);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.8),
+      inset 0 2px 3px rgba(255, 255, 255, 0.2),
+      0 0 0 4px rgba(255, 90, 31, 0.28),
+      0 0 22px rgba(255, 90, 31, 0.45);
   }
 
-  .joy-info {
+  #joystick.active #knob::after {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+
+  .dpad-grid {
+    display: grid;
+    grid-template-columns: repeat(3, clamp(64px, calc(var(--joy-size) * 0.31), 84px));
+    grid-template-rows: repeat(3, clamp(64px, calc(var(--joy-size) * 0.31), 84px));
+    gap: 9px;
+    padding: 10px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.65);
+    touch-action: none;
+    user-select: none;
+  }
+
+  .pad-btn {
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: linear-gradient(180deg, #1b202c, #12151e);
+    color: var(--text-2);
+    font-family: var(--font-ui);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transition: transform 0.07s, border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s;
+    touch-action: none;
+  }
+
+  .pad-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .pad-btn:hover {
+    border-color: #4a546b;
+    color: var(--text);
+  }
+
+  .pad-btn.pressed {
+    transform: scale(0.94);
+    border-color: var(--accent);
+    background: linear-gradient(180deg, rgba(255, 90, 31, 0.28), rgba(255, 90, 31, 0.14));
+    color: #fff;
+    box-shadow: 0 0 16px rgba(255, 90, 31, 0.35);
+  }
+
+  .pad-btn.pad-stop {
+    border-color: rgba(239, 68, 68, 0.5);
+    background: linear-gradient(180deg, #2b1215, #1b0c0e);
+    color: #fca5a5;
+  }
+
+  .pad-btn.pad-stop:active, .pad-btn.pad-stop.pressed {
+    background: var(--danger);
+    color: #fff;
+    border-color: var(--danger);
+  }
+
+  .deck-footer {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .stop-btn {
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+    padding: 13px 18px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(239, 68, 68, 0.7);
+    background:
+      repeating-linear-gradient(-45deg, rgba(239, 68, 68, 0.16) 0 10px, rgba(239, 68, 68, 0.05) 10px 20px),
+      #1b0b0d;
+    color: #fecaca;
+    font-family: var(--font-ui);
+    font-size: 0.96rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
     display: flex;
     align-items: center;
-    gap: .85rem;
-    font-family: 'Cascadia Code', 'Consolas', monospace;
-    font-size: .82rem;
+    justify-content: center;
+    gap: 12px;
+    user-select: none;
+    box-shadow: 0 6px 20px rgba(239, 68, 68, 0.16);
+    transition: transform 0.08s, background 0.14s, color 0.14s, box-shadow 0.14s;
+  }
+
+  .stop-btn:hover {
+    border-color: var(--danger);
+    color: #fff;
+    box-shadow: 0 6px 24px rgba(239, 68, 68, 0.32);
+  }
+
+  .stop-btn:active, .stop-btn.triggered {
+    transform: scale(0.985);
+    background: var(--danger);
+    color: #fff;
+    box-shadow: 0 0 28px rgba(239, 68, 68, 0.65);
+  }
+
+  .stop-kbd {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .wasd-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  .wasd-caption {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  .wasd-keys {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .keycap {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    color: var(--text-2);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.08s, border-color 0.08s, color 0.08s, transform 0.08s;
+  }
+
+  .keycap.lit {
+    background: var(--accent);
+    border-color: var(--accent-bright);
+    color: #fff;
+    transform: translateY(1px);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  .chassis-stage {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .track-meter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    height: 176px;
+  }
+
+  .track-lbl {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  .meter-bar {
+    position: relative;
+    width: 14px;
+    flex: 1;
+    border-radius: 999px;
+    background: #151923;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .meter-mid {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--border-strong);
+    z-index: 2;
+  }
+
+  .meter-fill {
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    border-radius: 999px;
+    background: var(--ok);
+    transition: top 0.07s linear, height 0.07s linear, background 0.12s;
+  }
+
+  .track-val {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chassis-svg {
+    width: 100%;
+    max-width: 186px;
+    height: 176px;
+    margin: 0 auto;
+    display: block;
+  }
+
+  .wheel-body {
+    fill: #151923;
+    stroke: #384154;
+    stroke-width: 1.8;
+    transition: stroke 0.12s, fill 0.12s;
+  }
+
+  .wheel-body.fwd {
+    stroke: var(--ok);
+    fill: rgba(16, 185, 129, 0.16);
+  }
+
+  .wheel-body.rev {
+    stroke: var(--warn);
+    fill: rgba(245, 158, 11, 0.16);
+  }
+
+  .wheel-tread {
+    stroke: #475269;
+    stroke-width: 2;
+    stroke-dasharray: 4 5;
+    fill: none;
+  }
+
+  .wheel-tread.fwd {
+    stroke: var(--ok);
+  }
+
+  .wheel-tread.rev {
+    stroke: var(--warn);
+  }
+
+  .turbine-ring {
+    transform-origin: 100px 92px;
+    animation: spin-slow 9s linear infinite;
+  }
+
+  @keyframes spin-slow {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .motor-pills {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .m-pill {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .m-pill span {
     color: var(--muted);
   }
-  .joy-info b { color: var(--text); min-width: 4ch; display: inline-block; text-align: right; }
 
-  #btnStop {
-    padding: .5rem 1.5rem;
-    border-radius: 8px;
-    background: #1e0a0a;
-    border: 1px solid var(--danger);
-    color: var(--danger);
-    font-size: .85rem;
-    font-weight: 700;
-    letter-spacing: .06em;
-    cursor: pointer;
-    user-select: none;
-    transition: background .15s, color .15s, transform .08s;
+  .m-pill b {
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
   }
-  #btnStop:active { background: var(--danger); color: #fff; transform: scale(.95); }
+
+  .log-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pkt-count {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .btn-tiny {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text-2);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    padding: 3px 8px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition: border-color 0.15s, color 0.15s;
+  }
+
+  .btn-tiny:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .log-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 180px;
+  }
 
   #log {
-    width: 100%; max-width: 440px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--btn-r);
-    padding: .6rem .85rem;
-    font-family: 'Cascadia Code', 'Consolas', monospace;
-    font-size: .75rem;
-    color: var(--muted);
-    max-height: 120px;
+    position: absolute;
+    inset: 0;
     overflow-y: auto;
-    display: flex; flex-direction: column; gap: .2rem;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
-  .log-tx { color: var(--accent); }
-  .log-rx { color: var(--ok); }
-  .log-err { color: var(--danger); }
 
-  footer { font-size: .7rem; color: var(--muted); }
+  .log-line {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    line-height: 1.38;
+    word-break: break-all;
+  }
+
+  .log-time {
+    color: var(--muted);
+    font-size: 0.66rem;
+    flex-shrink: 0;
+  }
+
+  .log-badge {
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    letter-spacing: 0.04em;
+  }
+
+  .log-tx .log-badge { background: var(--accent-dim); color: var(--accent-bright); }
+  .log-tx .log-msg { color: #fed7aa; }
+
+  .log-rx .log-badge { background: var(--ok-dim); color: var(--ok); }
+  .log-rx .log-msg { color: #a7f3d0; }
+
+  .log-err .log-badge { background: var(--danger-dim); color: var(--danger); }
+  .log-err .log-msg { color: #fecaca; }
+
+  .log-sys .log-badge { background: rgba(148, 163, 184, 0.15); color: var(--text-2); }
+  .log-sys .log-msg { color: var(--text-2); }
+
+  .footer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    color: var(--muted);
+    padding: 2px 4px;
+    flex-wrap: wrap;
+  }
+
+  .mobile-tabbar {
+    display: none;
+  }
+
+  @media (max-width: 1120px) and (min-width: 769px) and (min-height: 521px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .col-center {
+      grid-column: 1 / -1;
+      order: -1;
+    }
+  }
+
+  @media (max-width: 768px) and (min-height: 521px), (max-width: 540px) {
+    :root {
+      --joy-size: clamp(190px, 34dvh, 246px);
+      --knob-size: clamp(64px, 10.5dvh, 78px);
+    }
+
+    body {
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    .app {
+      height: 100dvh;
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .topbar {
+      padding: 8px 10px;
+      gap: 8px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      gap: 8px;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+    }
+
+    .brand-mark svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .brand-title {
+      font-size: 0.92rem;
+      gap: 5px;
+    }
+
+    .brand-ver,
+    .brand-sub,
+    .pill-rtt,
+    #robotPill,
+    .footer-bar,
+    .wasd-hud,
+    .shortcuts-panel,
+    .stop-kbd {
+      display: none;
+    }
+
+    .hud-strip {
+      flex: 1;
+      justify-content: flex-end;
+      min-width: 0;
+    }
+
+    #linkPill {
+      padding: 5px 9px;
+      font-size: 0.68rem;
+      max-width: 132px;
+      overflow: hidden;
+    }
+
+    #statusText {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-quick-connect {
+      padding: 6px 11px;
+      font-size: 0.72rem;
+    }
+
+    .grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding-bottom: 6px;
+    }
+
+    .col {
+      display: contents;
+    }
+
+    .panel {
+      padding: 10px 12px;
+      gap: 9px;
+    }
+
+    .panel-head {
+      padding-bottom: 7px;
+    }
+
+    .app[data-mobile-tab="drive"] [data-tab]:not([data-tab="drive"]),
+    .app[data-mobile-tab="telemetry"] [data-tab]:not([data-tab="telemetry"]),
+    .app[data-mobile-tab="mqtt"] [data-tab]:not([data-tab="mqtt"]) {
+      display: none;
+    }
+
+    #panelDeck {
+      order: 1;
+      flex: 1;
+      min-height: 0;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    #panelSpeed {
+      order: 2;
+      flex-shrink: 0;
+      gap: 7px;
+      padding: 9px 12px;
+    }
+
+    #panelSpeed .panel-head,
+    #panelSpeed .slider-ticks {
+      display: none;
+    }
+
+    .speed-big {
+      font-size: 1.2rem;
+    }
+
+    .slider-shell {
+      padding: 2px 0;
+    }
+
+    .preset-btn {
+      padding: 6px 4px;
+      flex-direction: row;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .preset-btn span {
+      font-size: 0.66rem;
+    }
+
+    .deck-head {
+      padding-bottom: 7px;
+    }
+
+    .telemetry-chips {
+      gap: 6px;
+    }
+
+    .t-chip {
+      padding: 5px 7px;
+    }
+
+    .t-chip-lbl {
+      font-size: 0.56rem;
+    }
+
+    .t-chip-val {
+      font-size: 0.85rem;
+    }
+
+    .mobile-track-strip {
+      display: grid;
+    }
+
+    .control-stage {
+      min-height: calc(var(--joy-size) + 20px);
+      flex: 1;
+    }
+
+    .stop-btn {
+      padding: 11px 14px;
+      font-size: 0.88rem;
+    }
+
+    #panelConfig {
+      flex: 1;
+    }
+
+    .mobile-link-note {
+      display: block;
+    }
+
+    #panelChassis {
+      flex-shrink: 0;
+    }
+
+    #panelLog {
+      flex: 1;
+      min-height: 190px;
+    }
+
+    .mobile-tabbar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      flex-shrink: 0;
+      margin: 0 calc(-1 * max(10px, env(safe-area-inset-right))) 0 calc(-1 * max(10px, env(safe-area-inset-left)));
+      padding: 7px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      background: #0d1016;
+      border-top: 1px solid var(--border);
+    }
+
+    .m-tab {
+      position: relative;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 7px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-family: var(--font-ui);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .m-tab svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    .m-tab.active {
+      background: var(--accent-dim);
+      border-color: rgba(255, 90, 31, 0.4);
+      color: var(--accent-bright);
+    }
+
+    .m-tab-dot {
+      position: absolute;
+      top: 6px;
+      right: calc(50% - 17px);
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .m-tab-dot.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .m-tab-dot.warn { background: var(--warn); }
+    .m-tab-dot.error { background: var(--danger); }
+  }
+
+  @media (max-height: 520px) and (min-width: 520px) and (orientation: landscape) {
+    :root {
+      --joy-size: clamp(172px, 56dvh, 224px);
+      --knob-size: clamp(58px, 18dvh, 72px);
+    }
+
+    body {
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    .app {
+      height: 100dvh;
+      padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      gap: 7px;
+      overflow: hidden;
+    }
+
+    .topbar {
+      padding: 5px 10px;
+      gap: 8px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+
+    .brand-mark svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .brand-title {
+      font-size: 0.85rem;
+    }
+
+    .brand-ver,
+    .brand-sub,
+    .pill-rtt,
+    .footer-bar,
+    .mobile-tabbar,
+    .wasd-hud,
+    .shortcuts-panel,
+    .stop-kbd {
+      display: none;
+    }
+
+    .hud-strip {
+      gap: 6px;
+    }
+
+    .pill {
+      padding: 4px 8px;
+      font-size: 0.66rem;
+    }
+
+    #linkPill {
+      max-width: 118px;
+      overflow: hidden;
+    }
+
+    #statusText {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #robotPill {
+      display: none;
+    }
+
+    .log-wrap {
+      min-height: 110px;
+    }
+
+    .land-nav {
+      display: inline-flex;
+    }
+
+    .btn-swap {
+      display: inline-flex;
+    }
+
+    .btn-quick-connect {
+      padding: 5px 10px;
+      font-size: 0.7rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .col {
+      display: contents;
+    }
+
+    .app[data-mobile-tab="drive"] [data-tab]:not([data-tab="drive"]),
+    .app[data-mobile-tab="telemetry"] [data-tab]:not([data-tab="telemetry"]),
+    .app[data-mobile-tab="mqtt"] [data-tab]:not([data-tab="mqtt"]) {
+      display: none;
+    }
+
+    .app[data-mobile-tab="mqtt"] .grid {
+      grid-template-columns: 1fr;
+      overflow-y: auto;
+    }
+
+    .panel {
+      padding: 9px 12px;
+      gap: 7px;
+      min-height: 0;
+    }
+
+    .panel-head {
+      padding-bottom: 6px;
+    }
+
+    #panelSpeed {
+      order: 1;
+      justify-content: space-between;
+    }
+
+    #panelDeck {
+      order: 2;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .app.landscape-swap #panelSpeed {
+      order: 2;
+    }
+
+    .app.landscape-swap #panelDeck {
+      order: 1;
+    }
+
+    #panelSpeed .panel-head,
+    #panelSpeed .slider-ticks,
+    #panelDeck .telemetry-chips,
+    #panelDeck .deck-footer {
+      display: none;
+    }
+
+    .speed-big {
+      font-size: 1.25rem;
+    }
+
+    .slider-shell {
+      padding: 2px 0;
+    }
+
+    .preset-btn {
+      padding: 6px 4px;
+      flex-direction: row;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .preset-btn span {
+      font-size: 0.64rem;
+    }
+
+    .land-mini-telemetry {
+      display: grid;
+    }
+
+    .btn-stop-land {
+      display: flex;
+      padding: 11px 14px;
+      font-size: 0.88rem;
+      min-height: 46px;
+    }
+
+    .deck-head {
+      padding-bottom: 5px;
+    }
+
+    .seg-tab {
+      padding: 4px 10px;
+      font-size: 0.68rem;
+    }
+
+    .control-stage {
+      min-height: 0;
+      flex: 1;
+    }
+
+    .joy-housing {
+      padding: 8px;
+      width: calc(var(--joy-size) + 16px);
+      height: calc(var(--joy-size) + 16px);
+    }
+
+    .dpad-grid {
+      gap: 6px;
+      padding: 7px;
+    }
+
+    .pad-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .pad-btn span {
+      font-size: 0.62rem;
+    }
+
+    .chassis-stage {
+      padding: 8px;
+    }
+
+    .track-meter,
+    .chassis-svg {
+      height: 146px;
+    }
+  }
 </style>
 </head>
 <body>
 
-<h1>🤖 <span>Robot</span> Control</h1>
-
-<div id="statusBar">
-  <div id="dot"></div>
-  <span id="statusText">Disconnected</span>
-</div>
-
-<div class="card">
-  <h2>⚙️ MQTT Broker</h2>
-  <div class="fields">
-    <label class="full">
-      Host (WebSocket)
-      <input id="host" type="text" value="172.20.10.2" placeholder="broker IP" />
-    </label>
-    <label>
-      WS Port
-      <input id="port" type="number" value="9001" />
-    </label>
-    <label>
-      Topic
-      <input id="topic" type="text" value="robot/cmd" />
-    </label>
-    <label class="full">
-      Max Speed (50–255)
-      <div class="slider-row">
-        <input id="speed" type="range" min="50" max="255" value="255" />
-        <span id="speedVal">255</span>
+<div id="app" class="app" data-mobile-tab="drive">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="4" width="12" height="16" rx="2.5" />
+          <path d="M2 6h2v4H2zM20 6h2v4h-2zM2 14h2v4H2zM20 14h2v4h-2z" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="2.6" />
+          <path d="M12 6.8v1.4M12 15.8v1.4" />
+        </svg>
       </div>
-    </label>
-  </div>
-  <button id="connectBtn" onclick="toggleConnect()">Connect</button>
+      <div class="brand-text">
+        <div class="brand-title">
+          CLIMBER-04
+          <span class="brand-ver">4WD · MQTT</span>
+        </div>
+        <div class="brand-sub">ESP32 DIFFERENTIAL TELEMETRY CONSOLE</div>
+      </div>
+    </div>
+
+    <div class="hud-strip">
+      <button id="linkPill" class="pill pill-btn" type="button" title="MQTT Link Settings">
+        <span id="dot" class="led"></span>
+        <span id="statusText">DISCONNECTED</span>
+      </button>
+      <div id="robotPill" class="pill">
+        <span class="pill-label">BOT</span>
+        <span id="robotState" class="pill-val">OFFLINE</span>
+      </div>
+      <div class="pill pill-rtt">
+        <span class="pill-label">RTT</span>
+        <span id="rttVal" class="pill-val">-- ms</span>
+      </div>
+    </div>
+
+    <div class="land-nav" role="tablist">
+      <button class="land-tab active" type="button" data-goto="drive">Drive</button>
+      <button class="land-tab" type="button" data-goto="telemetry">4WD</button>
+      <button class="land-tab" type="button" data-goto="mqtt">MQTT</button>
+    </div>
+
+    <div class="header-actions">
+      <button id="swapHandBtn" class="btn-swap" type="button" title="Swap Left/Right Controls">L⇄R</button>
+      <button id="quickConnectBtn" class="btn-quick-connect" type="button">Connect</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="col col-left">
+      <div id="panelConfig" class="panel" data-tab="mqtt">
+        <div class="panel-head">
+          <div class="panel-title">MQTT Link</div>
+          <span class="panel-tag">WS // PAHO</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="host">Broker Host</label>
+            <input id="host" type="text" inputmode="url" value="172.20.10.2" placeholder="192.168.1.100" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="port">WS Port</label>
+            <input id="port" type="number" inputmode="numeric" value="9001" min="1" max="65535" />
+          </div>
+          <div class="field full">
+            <label for="topic">Command Topic</label>
+            <input id="topic" type="text" value="robot/cmd" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="sub-topic-row">
+          <span>STATUS SUB</span>
+          <b id="statusTopicPreview">robot/status</b>
+        </div>
+
+        <button id="connectBtn" class="btn-primary" type="button">Connect Broker</button>
+
+        <div class="mobile-link-note">
+          Ensure ESP32 is in <b>Wi-Fi Mode</b> (GPIO 2 LED OFF) and Mosquitto WebSocket port <b>9001</b> is reachable on the same network. Rotate phone sideways for <b>Dual-Thumb Gamepad Mode</b>.
+        </div>
+      </div>
+
+      <div id="panelSpeed" class="panel" data-tab="drive">
+        <div class="panel-head">
+          <div class="panel-title">Throttle Limit</div>
+          <span class="panel-tag">PWM 8-BIT</span>
+        </div>
+
+        <div class="speed-header">
+          <div class="speed-big"><span id="speedVal">255</span><span class="speed-unit">/ 255</span></div>
+          <div id="speedPct" class="speed-pct">100%</div>
+        </div>
+
+        <div class="slider-shell">
+          <input id="speed" type="range" min="50" max="255" value="255" />
+          <div class="slider-ticks">
+            <span>50</span>
+            <span>115</span>
+            <span>185</span>
+            <span>255</span>
+          </div>
+        </div>
+
+        <div class="preset-row">
+          <button class="preset-btn" type="button" data-speed="100">
+            <strong>Crawl</strong>
+            <span>100</span>
+          </button>
+          <button class="preset-btn" type="button" data-speed="180">
+            <strong>Cruise</strong>
+            <span>180</span>
+          </button>
+          <button class="preset-btn active" type="button" data-speed="255">
+            <strong>Full</strong>
+            <span>255</span>
+          </button>
+        </div>
+
+        <div class="land-mini-telemetry">
+          <div class="land-stat"><span>Y</span><b id="landY">0</b></div>
+          <div class="land-stat"><span>X</span><b id="landX">0</b></div>
+          <div class="land-stat"><span>L-PWM</span><b id="landL">0</b></div>
+          <div class="land-stat"><span>R-PWM</span><b id="landR">0</b></div>
+        </div>
+
+        <button id="btnStopLand" class="stop-btn btn-stop-land" type="button">
+          <span>EMERGENCY STOP</span>
+        </button>
+      </div>
+
+      <div id="panelKeys" class="panel shortcuts-panel panel-grow">
+        <div class="panel-head">
+          <div class="panel-title">Keybinds</div>
+          <span class="panel-tag">DIRECT INPUT</span>
+        </div>
+        <div class="key-legend">
+          <div class="key-row"><span>Drive</span><kbd>W A S D</kbd></div>
+          <div class="key-row"><span>Arrows</span><kbd>↑ ↓ ← →</kbd></div>
+          <div class="key-row"><span>Presets</span><kbd>1 / 2 / 3</kbd></div>
+          <div class="key-row"><span>Nudge Spd</span><kbd>[ / ]</kbd></div>
+          <div class="key-row" style="grid-column:1 / -1"><span>Emergency Halt</span><kbd>SPACE</kbd></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="col col-center">
+      <div id="panelDeck" class="panel panel-grow drive-deck" data-tab="drive">
+        <div class="deck-head">
+          <div class="panel-title">Drive Deck</div>
+          <div class="seg-tabs" role="tablist">
+            <button id="tabStick" class="seg-tab active" type="button" role="tab" aria-selected="true">Analog Stick</button>
+            <button id="tabPad" class="seg-tab" type="button" role="tab" aria-selected="false">8-Way Pad</button>
+          </div>
+        </div>
+
+        <div class="telemetry-chips">
+          <div class="t-chip">
+            <span class="t-chip-lbl">Throttle Y</span>
+            <span id="valY" class="t-chip-val">0</span>
+          </div>
+          <div class="t-chip">
+            <span class="t-chip-lbl">Steer X</span>
+            <span id="valX" class="t-chip-val">0</span>
+          </div>
+          <div class="t-chip">
+            <span class="t-chip-lbl">Power</span>
+            <span id="valMag" class="t-chip-val">0%</span>
+          </div>
+          <div class="t-chip">
+            <span class="t-chip-lbl">Vector</span>
+            <span id="valAng" class="t-chip-val">IDLE</span>
+          </div>
+        </div>
+
+        <div class="mobile-track-strip">
+          <div class="mini-track">
+            <span class="mini-track-lbl">L</span>
+            <div class="mini-track-rail">
+              <div class="mini-track-mid"></div>
+              <div id="miniLeftBar" class="mini-track-fill" style="left:50%;width:0%"></div>
+            </div>
+            <span id="miniLeftVal" class="mini-track-val">0</span>
+          </div>
+          <div class="mini-track">
+            <span class="mini-track-lbl">R</span>
+            <div class="mini-track-rail">
+              <div class="mini-track-mid"></div>
+              <div id="miniRightBar" class="mini-track-fill" style="left:50%;width:0%"></div>
+            </div>
+            <span id="miniRightVal" class="mini-track-val">0</span>
+          </div>
+        </div>
+
+        <div class="control-stage">
+          <div id="viewStick" class="stage-view active">
+            <div class="joy-housing">
+              <div id="joystick">
+                <svg class="joy-svg" viewBox="0 0 260 260" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="vecGlow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="#ff5a1f" stop-opacity="0.35" />
+                      <stop offset="100%" stop-color="#ff5a1f" stop-opacity="0" />
+                    </radialGradient>
+                  </defs>
+                  <circle cx="130" cy="130" r="118" fill="none" stroke="#1e2432" stroke-width="1" />
+                  <circle cx="130" cy="130" r="89" fill="none" stroke="#222938" stroke-width="1" stroke-dasharray="3 5" />
+                  <circle cx="130" cy="130" r="46" fill="none" stroke="#1d2330" stroke-width="1" />
+                  <circle cx="130" cy="130" r="11" fill="none" stroke="rgba(255,90,31,0.35)" stroke-width="1" stroke-dasharray="2 2" />
+                  <line x1="130" y1="24" x2="130" y2="236" stroke="#1d2331" stroke-width="1" />
+                  <line x1="24" y1="130" x2="236" y2="130" stroke="#1d2331" stroke-width="1" />
+                  <line x1="55" y1="55" x2="205" y2="205" stroke="#161b26" stroke-width="1" />
+                  <line x1="205" y1="55" x2="55" y2="205" stroke="#161b26" stroke-width="1" />
+                  <g id="dialTicks" stroke="#313a4d" stroke-width="1.2"></g>
+                  <circle id="vecHalo" cx="130" cy="130" r="0" fill="url(#vecGlow)" />
+                  <line id="vecLine" x1="130" y1="130" x2="130" y2="130" stroke="#ff5a1f" stroke-width="2.5" stroke-linecap="round" opacity="0" />
+                  <circle id="vecOrigin" cx="130" cy="130" r="3" fill="#ff5a1f" opacity="0.5" />
+                </svg>
+                <span id="dirN" class="joy-dir n">FWD</span>
+                <span id="dirS" class="joy-dir s">REV</span>
+                <span id="dirW" class="joy-dir w">L</span>
+                <span id="dirE" class="joy-dir e">R</span>
+                <div id="knob"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="viewPad" class="stage-view">
+            <div class="dpad-grid" id="dpad">
+              <button class="pad-btn" type="button" data-y="1" data-x="-1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17L7 7M7 15V7h8"/></svg>
+                <span>FL</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="1" data-x="0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                <span>FWD</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="1" data-x="1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>
+                <span>FR</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="0" data-x="-1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                <span>SPIN L</span>
+              </button>
+              <button class="pad-btn pad-stop" type="button" data-stop="1">
+                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                <span>HALT</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="0" data-x="1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                <span>SPIN R</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="-1" data-x="-1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7L7 17M7 9v8h8"/></svg>
+                <span>BL</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="-1" data-x="0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+                <span>REV</span>
+              </button>
+              <button class="pad-btn" type="button" data-y="-1" data-x="1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 9v8H9"/></svg>
+                <span>BR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="deck-footer">
+          <button id="btnStop" class="stop-btn" type="button">
+            <span>EMERGENCY STOP</span>
+            <span class="stop-kbd">SPACE</span>
+          </button>
+
+          <div class="wasd-hud">
+            <span class="wasd-caption">LIVE KEYBOARD MATRIX</span>
+            <div class="wasd-keys">
+              <span id="kW" class="keycap">W</span>
+              <span id="kA" class="keycap">A</span>
+              <span id="kS" class="keycap">S</span>
+              <span id="kD" class="keycap">D</span>
+              <span id="kSpace" class="keycap">SPC</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="col col-right">
+      <div id="panelChassis" class="panel" data-tab="telemetry">
+        <div class="panel-head">
+          <div class="panel-title">4WD Drive Output</div>
+          <span class="panel-tag">ARCADE MIX</span>
+        </div>
+
+        <div class="chassis-stage">
+          <div class="track-meter">
+            <span class="track-lbl">LEFT</span>
+            <div class="meter-bar">
+              <div class="meter-mid"></div>
+              <div id="leftMeter" class="meter-fill" style="top:50%;height:0%"></div>
+            </div>
+            <span id="leftPwmText" class="track-val">0</span>
+          </div>
+
+          <svg class="chassis-svg" viewBox="0 0 200 184" aria-label="4WD Chassis Telemetry">
+            <rect x="52" y="24" width="96" height="136" rx="14" fill="#121620" stroke="#2f3749" stroke-width="1.8" />
+            <path d="M88 34l12-10 12 10" fill="none" stroke="#ff5a1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="66" y="46" width="68" height="92" rx="8" fill="#0c0f15" stroke="#222938" stroke-width="1.2" />
+
+            <g class="turbine-ring" opacity="0.55">
+              <circle cx="100" cy="92" r="22" fill="none" stroke="#2c3547" stroke-width="1.5" stroke-dasharray="6 4" />
+              <path d="M100 74v36M82 92h36M87 79l26 26M113 79l-26 26" stroke="#242c3c" stroke-width="1.2" />
+            </g>
+            <circle cx="100" cy="92" r="9" fill="#141925" stroke="#ff5a1f" stroke-width="1.4" />
+            <line id="chassisVec" x1="100" y1="92" x2="100" y2="92" stroke="#ff5a1f" stroke-width="2.6" stroke-linecap="round" opacity="0" />
+
+            <line x1="42" y1="54" x2="52" y2="54" stroke="#3c465c" stroke-width="3" />
+            <line x1="148" y1="54" x2="158" y2="54" stroke="#3c465c" stroke-width="3" />
+            <line x1="42" y1="130" x2="52" y2="130" stroke="#3c465c" stroke-width="3" />
+            <line x1="148" y1="130" x2="158" y2="130" stroke="#3c465c" stroke-width="3" />
+
+            <g id="wFL">
+              <rect class="wheel-body" x="18" y="30" width="24" height="48" rx="6" />
+              <line class="wheel-tread" x1="30" y1="35" x2="30" y2="73" />
+            </g>
+            <g id="wFR">
+              <rect class="wheel-body" x="158" y="30" width="24" height="48" rx="6" />
+              <line class="wheel-tread" x1="170" y1="35" x2="170" y2="73" />
+            </g>
+            <g id="wRL">
+              <rect class="wheel-body" x="18" y="106" width="24" height="48" rx="6" />
+              <line class="wheel-tread" x1="30" y1="111" x2="30" y2="149" />
+            </g>
+            <g id="wRR">
+              <rect class="wheel-body" x="158" y="106" width="24" height="48" rx="6" />
+              <line class="wheel-tread" x1="170" y1="111" x2="170" y2="149" />
+            </g>
+
+            <text x="30" y="23" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">FL</text>
+            <text x="170" y="23" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">FR</text>
+            <text x="30" y="170" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">RL</text>
+            <text x="170" y="170" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">RR</text>
+          </svg>
+
+          <div class="track-meter">
+            <span class="track-lbl">RIGHT</span>
+            <div class="meter-bar">
+              <div class="meter-mid"></div>
+              <div id="rightMeter" class="meter-fill" style="top:50%;height:0%"></div>
+            </div>
+            <span id="rightPwmText" class="track-val">0</span>
+          </div>
+        </div>
+
+        <div class="motor-pills">
+          <div class="m-pill"><span>MIN PWM</span><b>70</b></div>
+          <div class="m-pill"><span>SHARPNESS</span><b>1.25×</b></div>
+        </div>
+      </div>
+
+      <div id="panelLog" class="panel panel-grow" data-tab="telemetry">
+        <div class="panel-head">
+          <div class="panel-title">Packet Stream</div>
+          <div class="log-controls">
+            <span id="pktStats" class="pkt-count">TX 0 · RX 0</span>
+            <button id="clearLogBtn" class="btn-tiny" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="log-wrap">
+          <div id="log"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-tabbar" aria-label="Mobile Navigation">
+    <button class="m-tab active" type="button" data-goto="drive">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+      </svg>
+      <span>Drive</span>
+    </button>
+    <button class="m-tab" type="button" data-goto="telemetry">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="4" width="12" height="16" rx="2" />
+        <path d="M2 7h2v3H2zM20 7h2v3h-2zM2 14h2v3H2zM20 14h2v3h-2z" />
+        <path d="M9 12h6M12 9v6" />
+      </svg>
+      <span>4WD &amp; Log</span>
+    </button>
+    <button class="m-tab" type="button" data-goto="mqtt">
+      <span id="mqttTabDot" class="m-tab-dot"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+        <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+      </svg>
+      <span>MQTT</span>
+    </button>
+  </nav>
+
+  <footer class="footer-bar">
+    <span>ESP32 4WD WALL-CLIMBING UNIT · DIFFERENTIAL DRIVE</span>
+    <span>70MS TX THROTTLE · AUTO-HALT ON BLUR</span>
+  </footer>
 </div>
-
-<div class="joy-wrap">
-  <div id="joystick">
-    <span class="joy-mark joy-n">▲</span>
-    <span class="joy-mark joy-s">▼</span>
-    <span class="joy-mark joy-w">◀</span>
-    <span class="joy-mark joy-e">▶</span>
-    <div id="knob"></div>
-  </div>
-  <div class="joy-info">
-    <span>Y: <b id="valY">0</b></span>
-    <span>X: <b id="valX">0</b></span>
-    <button id="btnStop" type="button">■ STOP</button>
-  </div>
-</div>
-
-<div id="log"></div>
-
-<footer>ESP32 4WD — MQTT over WebSocket (Joystick &amp; WASD)</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
 <script>
-let client    = null;
+const STORAGE_KEY = 'climber04_cfg_v1';
+const SEND_INTERVAL = 70;
+const MIN_PWM = 70;
+const TURN_SHARPNESS = 1.25;
+
+let client = null;
 let connected = false;
-
-const dot         = document.getElementById('dot');
-const statusText  = document.getElementById('statusText');
-const connectBtn  = document.getElementById('connectBtn');
-const logEl       = document.getElementById('log');
-const speedSlider = document.getElementById('speed');
-const speedVal    = document.getElementById('speedVal');
-const joystick    = document.getElementById('joystick');
-const knob        = document.getElementById('knob');
-const valYEl      = document.getElementById('valY');
-const valXEl      = document.getElementById('valX');
-const btnStop     = document.getElementById('btnStop');
-
-speedSlider.addEventListener('input', () => speedVal.textContent = speedSlider.value);
-
-function addLog(msg, cls = '') {
-  const d = document.createElement('div');
-  d.className = cls;
-  d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
-  logEl.appendChild(d);
-  if (logEl.children.length > 60) logEl.firstChild.remove();
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function toggleConnect() {
-  if (connected) {
-    client.disconnect();
-    return;
-  }
-  const host = document.getElementById('host').value.trim();
-  const port = parseInt(document.getElementById('port').value, 10);
-  const cid  = 'web_' + Math.random().toString(16).slice(2, 8);
-
-  setStatus('warn', 'Connecting…');
-  client = new Paho.Client(host, port, '/', cid);
-
-  client.onConnectionLost = (resp) => {
-    connected = false;
-    setStatus('error', 'Connection lost: ' + resp.errorMessage);
-    connectBtn.textContent = 'Connect';
-    connectBtn.classList.remove('disconnect');
-    addLog('Connection lost: ' + resp.errorMessage, 'log-err');
-  };
-
-  client.onMessageArrived = (msg) => {
-    addLog('← ' + msg.destinationName + ': ' + msg.payloadString, 'log-rx');
-  };
-
-  client.connect({
-    timeout: 6,
-    useSSL: false,
-    onSuccess: () => {
-      connected = true;
-      setStatus('ok', `Connected → ${host}:${port}`);
-      connectBtn.textContent = 'Disconnect';
-      connectBtn.classList.add('disconnect');
-      addLog(`Connected to ${host}:${port}`, 'log-tx');
-      const statusTopic = document.getElementById('topic').value.replace('cmd', 'status');
-      client.subscribe(statusTopic);
-    },
-    onFailure: (err) => {
-      connected = false;
-      setStatus('error', 'Failed: ' + err.errorMessage);
-      addLog('Connect failed: ' + err.errorMessage, 'log-err');
-    }
-  });
-}
-
-function setStatus(state, msg) {
-  dot.className = state;
-  statusText.textContent = msg;
-}
-
-function publishRaw(payload) {
-  if (!connected) return;
-  const topic = document.getElementById('topic').value;
-  const msg = new Paho.Message(payload);
-  msg.destinationName = topic;
-  msg.qos = 0;
-  msg.retained = false;
-  client.send(msg);
-  addLog(`→ ${topic}: ${payload}`, 'log-tx');
-}
+let manualDisconnect = false;
+let txCount = 0;
+let rxCount = 0;
+let lastTxMs = 0;
 
 let lastSentY = 0;
 let lastSentX = 0;
@@ -349,7 +2356,468 @@ let lastSendTime = 0;
 let pendingTimer = null;
 let targetY = 0;
 let targetX = 0;
-const SEND_INTERVAL = 70;
+
+let activePointer = null;
+let activeStickNorm = { nx: 0, ny: 0 };
+let padPointer = null;
+let padVector = { y: 0, x: 0 };
+let leftWheelPwm = 0;
+let rightWheelPwm = 0;
+let treadOffsetL = 0;
+let treadOffsetR = 0;
+
+const el = {
+  app: document.getElementById('app'),
+  host: document.getElementById('host'),
+  port: document.getElementById('port'),
+  topic: document.getElementById('topic'),
+  statusTopicPreview: document.getElementById('statusTopicPreview'),
+  connectBtn: document.getElementById('connectBtn'),
+  quickConnectBtn: document.getElementById('quickConnectBtn'),
+  swapHandBtn: document.getElementById('swapHandBtn'),
+  linkPill: document.getElementById('linkPill'),
+  dot: document.getElementById('dot'),
+  mqttTabDot: document.getElementById('mqttTabDot'),
+  statusText: document.getElementById('statusText'),
+  robotPill: document.getElementById('robotPill'),
+  robotState: document.getElementById('robotState'),
+  rttVal: document.getElementById('rttVal'),
+  speed: document.getElementById('speed'),
+  speedVal: document.getElementById('speedVal'),
+  speedPct: document.getElementById('speedPct'),
+  presets: Array.from(document.querySelectorAll('.preset-btn')),
+  navBtns: Array.from(document.querySelectorAll('[data-goto]')),
+  tabStick: document.getElementById('tabStick'),
+  tabPad: document.getElementById('tabPad'),
+  viewStick: document.getElementById('viewStick'),
+  viewPad: document.getElementById('viewPad'),
+  joystick: document.getElementById('joystick'),
+  knob: document.getElementById('knob'),
+  dialTicks: document.getElementById('dialTicks'),
+  vecLine: document.getElementById('vecLine'),
+  vecHalo: document.getElementById('vecHalo'),
+  dirN: document.getElementById('dirN'),
+  dirS: document.getElementById('dirS'),
+  dirW: document.getElementById('dirW'),
+  dirE: document.getElementById('dirE'),
+  valY: document.getElementById('valY'),
+  valX: document.getElementById('valX'),
+  valMag: document.getElementById('valMag'),
+  valAng: document.getElementById('valAng'),
+  landY: document.getElementById('landY'),
+  landX: document.getElementById('landX'),
+  landL: document.getElementById('landL'),
+  landR: document.getElementById('landR'),
+  miniLeftBar: document.getElementById('miniLeftBar'),
+  miniRightBar: document.getElementById('miniRightBar'),
+  miniLeftVal: document.getElementById('miniLeftVal'),
+  miniRightVal: document.getElementById('miniRightVal'),
+  btnStop: document.getElementById('btnStop'),
+  btnStopLand: document.getElementById('btnStopLand'),
+  dpad: document.getElementById('dpad'),
+  dpadBtns: Array.from(document.querySelectorAll('.pad-btn')),
+  kW: document.getElementById('kW'),
+  kA: document.getElementById('kA'),
+  kS: document.getElementById('kS'),
+  kD: document.getElementById('kD'),
+  kSpace: document.getElementById('kSpace'),
+  leftMeter: document.getElementById('leftMeter'),
+  rightMeter: document.getElementById('rightMeter'),
+  leftPwmText: document.getElementById('leftPwmText'),
+  rightPwmText: document.getElementById('rightPwmText'),
+  chassisVec: document.getElementById('chassisVec'),
+  wFL: document.getElementById('wFL'),
+  wFR: document.getElementById('wFR'),
+  wRL: document.getElementById('wRL'),
+  wRR: document.getElementById('wRR'),
+  log: document.getElementById('log'),
+  pktStats: document.getElementById('pktStats'),
+  clearLogBtn: document.getElementById('clearLogBtn')
+};
+
+function haptic(pattern) {
+  if (navigator.vibrate) {
+    try { navigator.vibrate(pattern); } catch (_) {}
+  }
+}
+
+function buildDialTicks() {
+  const frag = document.createDocumentFragment();
+  for (let deg = 0; deg < 360; deg += 15) {
+    const rad = (deg * Math.PI) / 180;
+    const major = deg % 45 === 0;
+    const r1 = major ? 109 : 113;
+    const r2 = 118;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', (130 + Math.cos(rad) * r1).toFixed(1));
+    line.setAttribute('y1', (130 + Math.sin(rad) * r1).toFixed(1));
+    line.setAttribute('x2', (130 + Math.cos(rad) * r2).toFixed(1));
+    line.setAttribute('y2', (130 + Math.sin(rad) * r2).toFixed(1));
+    if (major) line.setAttribute('stroke', '#475569');
+    frag.appendChild(line);
+  }
+  el.dialTicks.appendChild(frag);
+}
+
+function getStatusTopic() {
+  const t = el.topic.value.trim() || 'robot/cmd';
+  return t.includes('cmd') ? t.replace('cmd', 'status') : t + '/status';
+}
+
+function saveConfig() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      host: el.host.value.trim(),
+      port: el.port.value,
+      topic: el.topic.value.trim(),
+      speed: el.speed.value,
+      swapHands: el.app.classList.contains('landscape-swap')
+    }));
+  } catch (_) {}
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const cfg = JSON.parse(raw);
+    if (cfg.host) el.host.value = cfg.host;
+    if (cfg.port) el.port.value = cfg.port;
+    if (cfg.topic) el.topic.value = cfg.topic;
+    if (cfg.speed) el.speed.value = Math.max(50, Math.min(255, parseInt(cfg.speed, 10) || 255));
+    if (cfg.swapHands) {
+      el.app.classList.add('landscape-swap');
+      el.swapHandBtn.classList.add('active');
+    }
+  } catch (_) {}
+}
+
+function setMobileTab(tab) {
+  el.app.setAttribute('data-mobile-tab', tab);
+  el.navBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.goto === tab);
+  });
+  if (tab !== 'drive') {
+    clearDpadState();
+    resetJoystick(true);
+  }
+}
+
+function syncSpeedUI() {
+  const v = parseInt(el.speed.value, 10);
+  const pct = Math.round(((v - 50) / (255 - 50)) * 100);
+  const totalPct = Math.round((v / 255) * 100);
+  el.speedVal.textContent = v;
+  el.speedPct.textContent = totalPct + '%';
+  el.speed.style.setProperty('--pct', pct + '%');
+  el.presets.forEach((btn) => {
+    btn.classList.toggle('active', parseInt(btn.dataset.speed, 10) === v);
+  });
+  saveConfig();
+}
+
+function updatePktStats() {
+  el.pktStats.textContent = `TX ${txCount} · RX ${rxCount}`;
+}
+
+function addLog(msg, kind = 'sys') {
+  const row = document.createElement('div');
+  row.className = `log-line log-${kind}`;
+
+  const time = document.createElement('span');
+  time.className = 'log-time';
+  time.textContent = new Date().toLocaleTimeString('en-GB', { hour12: false });
+
+  const badge = document.createElement('span');
+  badge.className = 'log-badge';
+  badge.textContent = kind.toUpperCase();
+
+  const text = document.createElement('span');
+  text.className = 'log-msg';
+  text.textContent = msg;
+
+  row.appendChild(time);
+  row.appendChild(badge);
+  row.appendChild(text);
+  el.log.appendChild(row);
+
+  while (el.log.children.length > 80) el.log.firstChild.remove();
+  el.log.scrollTop = el.log.scrollHeight;
+}
+
+function setLinkStatus(state, text) {
+  el.dot.className = 'led' + (state ? ' ' + state : '');
+  el.mqttTabDot.className = 'm-tab-dot' + (state ? ' ' + state : '');
+  el.linkPill.className = 'pill pill-btn' + (state ? ' ' + state : '');
+  el.statusText.textContent = text;
+}
+
+function setRobotBadge(state, text) {
+  el.robotPill.className = 'pill' + (state ? ' ' + state : '');
+  el.robotState.textContent = text;
+}
+
+function setConnectButtons(isConnected) {
+  el.connectBtn.textContent = isConnected ? 'Disconnect Broker' : 'Connect Broker';
+  el.connectBtn.classList.toggle('disconnect', isConnected);
+  el.quickConnectBtn.textContent = isConnected ? 'Disconnect' : 'Connect';
+  el.quickConnectBtn.classList.toggle('disconnect', isConnected);
+}
+
+function toggleConnect() {
+  if (connected && client) {
+    manualDisconnect = true;
+    setDrive(0, 0, true);
+    try { client.disconnect(); } catch (_) {}
+    connected = false;
+    setLinkStatus('', 'DISCONNECTED');
+    setRobotBadge('', 'OFFLINE');
+    el.rttVal.textContent = '-- ms';
+    setConnectButtons(false);
+    addLog('Disconnected by operator', 'sys');
+    return;
+  }
+
+  if (typeof Paho === 'undefined' || !Paho.Client) {
+    setLinkStatus('error', 'PAHO MISSING');
+    addLog('Paho MQTT library failed to load (check internet)', 'err');
+    return;
+  }
+
+  const host = el.host.value.trim();
+  const port = parseInt(el.port.value, 10);
+  if (!host || !port) {
+    setLinkStatus('error', 'INVALID HOST');
+    addLog('Specify valid broker host and WebSocket port', 'err');
+    setMobileTab('mqtt');
+    return;
+  }
+
+  saveConfig();
+  manualDisconnect = false;
+  const cid = 'climber_' + Math.random().toString(16).slice(2, 8);
+  setLinkStatus('warn', 'CONNECTING...');
+  setRobotBadge('warn', 'WAIT');
+  addLog(`Dialing ws://${host}:${port}/`, 'sys');
+
+  client = new Paho.Client(host, port, '/', cid);
+
+  client.onConnectionLost = (resp) => {
+    connected = false;
+    setConnectButtons(false);
+    el.rttVal.textContent = '-- ms';
+    setRobotBadge('', 'OFFLINE');
+    if (manualDisconnect) {
+      manualDisconnect = false;
+      return;
+    }
+    setLinkStatus('error', 'LINK LOST');
+    addLog('Link lost: ' + (resp.errorMessage || 'unknown'), 'err');
+  };
+
+  client.onMessageArrived = (msg) => {
+    rxCount += 1;
+    updatePktStats();
+    const payload = msg.payloadString.trim().toUpperCase();
+    if (lastTxMs > 0) {
+      const rtt = Math.min(9999, Math.max(1, Math.round(performance.now() - lastTxMs)));
+      el.rttVal.textContent = rtt + ' ms';
+      lastTxMs = 0;
+    }
+    if (payload === 'READY') {
+      setRobotBadge('ok', 'READY');
+    } else if (payload === 'MODE_BT') {
+      setRobotBadge('warn', 'BT MODE');
+    } else if (payload === 'STOP') {
+      setRobotBadge('ok', 'IDLE');
+    } else if (payload.startsWith('DRIVE:') || payload.startsWith('FORWARD') || payload.startsWith('BACKWARD') || payload === 'LEFT' || payload === 'RIGHT') {
+      setRobotBadge('ok', 'DRIVING');
+    }
+    addLog(`${msg.destinationName} → ${msg.payloadString}`, 'rx');
+  };
+
+  client.connect({
+    timeout: 6,
+    useSSL: false,
+    onSuccess: () => {
+      connected = true;
+      setLinkStatus('ok', `${host}:${port}`);
+      setRobotBadge('ok', 'LINKED');
+      setConnectButtons(true);
+      const subTopic = getStatusTopic();
+      client.subscribe(subTopic);
+      addLog(`Connected · sub ${subTopic}`, 'sys');
+      haptic(18);
+      if (el.app.getAttribute('data-mobile-tab') === 'mqtt') {
+        setMobileTab('drive');
+      }
+    },
+    onFailure: (err) => {
+      connected = false;
+      setLinkStatus('error', 'CONNECT FAILED');
+      setRobotBadge('error', 'OFFLINE');
+      setConnectButtons(false);
+      addLog('Connect failed: ' + (err.errorMessage || 'timeout'), 'err');
+    }
+  });
+}
+
+function publishRaw(payload) {
+  if (!connected || !client) return;
+  const topic = el.topic.value.trim() || 'robot/cmd';
+  const msg = new Paho.Message(payload);
+  msg.destinationName = topic;
+  msg.qos = 0;
+  msg.retained = false;
+  client.send(msg);
+  txCount += 1;
+  lastTxMs = performance.now();
+  updatePktStats();
+  addLog(`${topic} ← ${payload}`, 'tx');
+}
+
+function applyMinPwm(v) {
+  if (Math.abs(v) < 15) return 0;
+  const s = v > 0 ? 1 : -1;
+  const m = Math.max(1, Math.min(255, Math.abs(v)));
+  return s * Math.round(MIN_PWM + ((m - 1) * (255 - MIN_PWM)) / 254);
+}
+
+function computeArcadeTank(y, x) {
+  y = Math.max(-255, Math.min(255, y));
+  x = Math.max(-255, Math.min(255, x));
+  let left = 0;
+  let right = 0;
+  if (y === 0) {
+    left = x;
+    right = -x;
+  } else if (x === 0) {
+    left = y;
+    right = y;
+  } else {
+    const rawMag = Math.hypot(x, y);
+    const mag = Math.min(255, Math.round(rawMag));
+    const steer = Math.abs(x) / rawMag;
+    const factor = Math.max(0, 1 - steer * TURN_SHARPNESS);
+    const outer = y > 0 ? mag : -mag;
+    const inner = Math.round(outer * factor);
+    if (x > 0) {
+      left = outer;
+      right = inner;
+    } else {
+      left = inner;
+      right = outer;
+    }
+  }
+  return { left: applyMinPwm(left), right: applyMinPwm(right) };
+}
+
+function paintTrackMeter(barEl, textEl, pwm) {
+  textEl.textContent = pwm;
+  const pct = (Math.abs(pwm) / 255) * 50;
+  if (pwm > 0) {
+    barEl.style.top = (50 - pct) + '%';
+    barEl.style.height = pct + '%';
+    barEl.style.background = 'var(--ok)';
+  } else if (pwm < 0) {
+    barEl.style.top = '50%';
+    barEl.style.height = pct + '%';
+    barEl.style.background = 'var(--warn)';
+  } else {
+    barEl.style.top = '50%';
+    barEl.style.height = '0%';
+  }
+}
+
+function paintMiniTrack(barEl, textEl, pwm) {
+  textEl.textContent = pwm;
+  const pct = (Math.abs(pwm) / 255) * 50;
+  if (pwm > 0) {
+    barEl.style.left = '50%';
+    barEl.style.width = pct + '%';
+    barEl.style.background = 'var(--ok)';
+  } else if (pwm < 0) {
+    barEl.style.left = (50 - pct) + '%';
+    barEl.style.width = pct + '%';
+    barEl.style.background = 'var(--warn)';
+  } else {
+    barEl.style.left = '50%';
+    barEl.style.width = '0%';
+  }
+}
+
+function paintWheelGroup(groupEl, pwm) {
+  const body = groupEl.querySelector('.wheel-body');
+  const tread = groupEl.querySelector('.wheel-tread');
+  body.classList.toggle('fwd', pwm > 0);
+  body.classList.toggle('rev', pwm < 0);
+  tread.classList.toggle('fwd', pwm > 0);
+  tread.classList.toggle('rev', pwm < 0);
+}
+
+function updateTelemetryUI(y, x) {
+  el.valY.textContent = y;
+  el.valX.textContent = x;
+  el.landY.textContent = y;
+  el.landX.textContent = x;
+  el.valY.className = 't-chip-val' + (y > 0 ? ' pos' : y < 0 ? ' neg' : '');
+  el.valX.className = 't-chip-val' + (x !== 0 ? ' act' : '');
+
+  const mag = Math.min(255, Math.round(Math.hypot(x, y)));
+  const magPct = Math.round((mag / 255) * 100);
+  el.valMag.textContent = magPct + '%';
+  el.valMag.className = 't-chip-val' + (magPct > 0 ? ' act' : '');
+
+  if (y === 0 && x === 0) {
+    el.valAng.textContent = 'IDLE';
+    el.valAng.className = 't-chip-val';
+    el.chassisVec.setAttribute('opacity', '0');
+  } else {
+    let deg = Math.round((Math.atan2(x, y) * 180) / Math.PI);
+    if (deg < 0) deg += 360;
+    el.valAng.textContent = deg + '°';
+    el.valAng.className = 't-chip-val act';
+    const vx = (x / 255) * 32;
+    const vy = (-y / 255) * 32;
+    el.chassisVec.setAttribute('x2', (100 + vx).toFixed(1));
+    el.chassisVec.setAttribute('y2', (92 + vy).toFixed(1));
+    el.chassisVec.setAttribute('opacity', '1');
+  }
+
+  el.dirN.classList.toggle('lit', y > 20);
+  el.dirS.classList.toggle('lit', y < -20);
+  el.dirE.classList.toggle('lit', x > 20);
+  el.dirW.classList.toggle('lit', x < -20);
+
+  const tank = computeArcadeTank(y, x);
+  leftWheelPwm = tank.left;
+  rightWheelPwm = tank.right;
+
+  el.landL.textContent = tank.left;
+  el.landR.textContent = tank.right;
+  paintTrackMeter(el.leftMeter, el.leftPwmText, tank.left);
+  paintTrackMeter(el.rightMeter, el.rightPwmText, tank.right);
+  paintMiniTrack(el.miniLeftBar, el.miniLeftVal, tank.left);
+  paintMiniTrack(el.miniRightBar, el.miniRightVal, tank.right);
+  paintWheelGroup(el.wFL, tank.left);
+  paintWheelGroup(el.wRL, tank.left);
+  paintWheelGroup(el.wFR, tank.right);
+  paintWheelGroup(el.wRR, tank.right);
+}
+
+function animateTreads() {
+  if (leftWheelPwm !== 0) {
+    treadOffsetL += (leftWheelPwm / 255) * 1.45;
+    el.wFL.querySelector('.wheel-tread').style.strokeDashoffset = treadOffsetL.toFixed(2);
+    el.wRL.querySelector('.wheel-tread').style.strokeDashoffset = treadOffsetL.toFixed(2);
+  }
+  if (rightWheelPwm !== 0) {
+    treadOffsetR += (rightWheelPwm / 255) * 1.45;
+    el.wFR.querySelector('.wheel-tread').style.strokeDashoffset = treadOffsetR.toFixed(2);
+    el.wRR.querySelector('.wheel-tread').style.strokeDashoffset = treadOffsetR.toFixed(2);
+  }
+  requestAnimationFrame(animateTreads);
+}
 
 function flushDrive(force = false) {
   if (pendingTimer) {
@@ -370,8 +2838,7 @@ function flushDrive(force = false) {
 function setDrive(y, x, immediate = false) {
   targetY = y;
   targetX = x;
-  valYEl.textContent = y;
-  valXEl.textContent = x;
+  updateTelemetryUI(y, x);
   if (immediate || (y === 0 && x === 0)) {
     flushDrive(immediate);
     return;
@@ -384,29 +2851,51 @@ function setDrive(y, x, immediate = false) {
   }
 }
 
-let activePointer = null;
-
 function getMaxRadius() {
-  return (joystick.clientWidth - knob.clientWidth) / 2;
+  return (el.joystick.clientWidth - el.knob.clientWidth) / 2;
+}
+
+function renderStickVisual(dx, dy, active) {
+  el.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  el.joystick.classList.toggle('active', active);
+
+  const scale = 260 / (el.joystick.clientWidth || 260);
+  const sx = 130 + dx * scale;
+  const sy = 130 + dy * scale;
+  const dist = Math.hypot(dx, dy);
+
+  if (dist > 3) {
+    el.vecLine.setAttribute('x2', sx.toFixed(1));
+    el.vecLine.setAttribute('y2', sy.toFixed(1));
+    el.vecLine.setAttribute('opacity', '0.9');
+    el.vecHalo.setAttribute('cx', sx.toFixed(1));
+    el.vecHalo.setAttribute('cy', sy.toFixed(1));
+    el.vecHalo.setAttribute('r', '42');
+  } else {
+    el.vecLine.setAttribute('opacity', '0');
+    el.vecHalo.setAttribute('r', '0');
+  }
 }
 
 function updateFromPointer(clientX, clientY) {
-  const rect = joystick.getBoundingClientRect();
+  const rect = el.joystick.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const maxR = getMaxRadius();
+  if (maxR <= 0) return;
 
   let dx = clientX - cx;
   let dy = clientY - cy;
   const dist = Math.hypot(dx, dy);
   if (dist > maxR) {
-    dx = dx * maxR / dist;
-    dy = dy * maxR / dist;
+    dx = (dx * maxR) / dist;
+    dy = (dy * maxR) / dist;
   }
 
-  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  renderStickVisual(dx, dy, true);
 
   if (dist < maxR * 0.12) {
+    activeStickNorm = { nx: 0, ny: 0 };
     setDrive(0, 0);
     return;
   }
@@ -416,73 +2905,173 @@ function updateFromPointer(clientX, clientY) {
   if (Math.abs(nx) < 0.08) nx = 0;
   if (Math.abs(ny) < 0.08) ny = 0;
 
-  const maxSpd = parseInt(speedSlider.value, 10);
+  activeStickNorm = { nx, ny };
+  const maxSpd = parseInt(el.speed.value, 10);
   setDrive(Math.round(ny * maxSpd), Math.round(nx * maxSpd));
 }
 
 function resetJoystick(forceStop = true) {
   activePointer = null;
-  joystick.classList.remove('active');
-  knob.style.transform = 'translate(0px, 0px)';
+  activeStickNorm = { nx: 0, ny: 0 };
+  renderStickVisual(0, 0, false);
   if (forceStop) setDrive(0, 0, true);
 }
 
-joystick.addEventListener('pointerdown', (e) => {
+function triggerEmergencyStop() {
+  haptic([35, 25, 50]);
+  heldKeys.clear();
+  syncKeycapHUD();
+  clearDpadState();
+  resetJoystick(true);
+  el.btnStop.classList.add('triggered');
+  el.btnStopLand.classList.add('triggered');
+  el.kSpace.classList.add('lit');
+  setTimeout(() => {
+    el.btnStop.classList.remove('triggered');
+    el.btnStopLand.classList.remove('triggered');
+    el.kSpace.classList.remove('lit');
+  }, 180);
+}
+
+el.joystick.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   activePointer = e.pointerId;
-  joystick.setPointerCapture(e.pointerId);
-  joystick.classList.add('active');
+  el.joystick.setPointerCapture(e.pointerId);
+  haptic(8);
   updateFromPointer(e.clientX, e.clientY);
 });
 
-joystick.addEventListener('pointermove', (e) => {
+el.joystick.addEventListener('pointermove', (e) => {
   if (activePointer !== e.pointerId) return;
   e.preventDefault();
   updateFromPointer(e.clientX, e.clientY);
 });
 
-joystick.addEventListener('pointerup', (e) => {
+el.joystick.addEventListener('pointerup', (e) => {
   if (activePointer !== e.pointerId) return;
   e.preventDefault();
   resetJoystick(true);
 });
 
-joystick.addEventListener('pointercancel', (e) => {
+el.joystick.addEventListener('pointercancel', (e) => {
   if (activePointer !== e.pointerId) return;
   resetJoystick(true);
 });
 
-btnStop.addEventListener('click', () => {
-  heldKeys.clear();
-  resetJoystick(true);
+function clearDpadState() {
+  padPointer = null;
+  padVector = { y: 0, x: 0 };
+  el.dpadBtns.forEach((b) => b.classList.remove('pressed'));
+}
+
+function applyDpadVector(y, x) {
+  if (y === 0 && x === 0) {
+    setDrive(0, 0, true);
+    return;
+  }
+  const len = Math.hypot(x, y);
+  const maxSpd = parseInt(el.speed.value, 10);
+  setDrive(Math.round((y / len) * maxSpd), Math.round((x / len) * maxSpd), true);
+}
+
+el.dpadBtns.forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (btn.dataset.stop) {
+      triggerEmergencyStop();
+      return;
+    }
+    haptic(10);
+    clearDpadState();
+    padPointer = e.pointerId;
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add('pressed');
+    padVector = {
+      y: parseInt(btn.dataset.y, 10),
+      x: parseInt(btn.dataset.x, 10)
+    };
+    applyDpadVector(padVector.y, padVector.x);
+  });
+
+  const endPad = (e) => {
+    if (padPointer !== e.pointerId) return;
+    e.preventDefault();
+    clearDpadState();
+    setDrive(0, 0, true);
+  };
+
+  btn.addEventListener('pointerup', endPad);
+  btn.addEventListener('pointercancel', endPad);
 });
+
+function switchDeckMode(mode) {
+  const isStick = mode === 'stick';
+  el.tabStick.classList.toggle('active', isStick);
+  el.tabPad.classList.toggle('active', !isStick);
+  el.tabStick.setAttribute('aria-selected', String(isStick));
+  el.tabPad.setAttribute('aria-selected', String(!isStick));
+  el.viewStick.classList.toggle('active', isStick);
+  el.viewPad.classList.toggle('active', !isStick);
+  clearDpadState();
+  resetJoystick(true);
+  haptic(8);
+}
+
+el.tabStick.addEventListener('click', () => switchDeckMode('stick'));
+el.tabPad.addEventListener('click', () => switchDeckMode('pad'));
 
 const heldKeys = new Set();
 
+function syncKeycapHUD() {
+  el.kW.classList.toggle('lit', heldKeys.has('w') || heldKeys.has('arrowup'));
+  el.kA.classList.toggle('lit', heldKeys.has('a') || heldKeys.has('arrowleft'));
+  el.kS.classList.toggle('lit', heldKeys.has('s') || heldKeys.has('arrowdown'));
+  el.kD.classList.toggle('lit', heldKeys.has('d') || heldKeys.has('arrowright'));
+}
+
 function applyKeyboard() {
-  if (activePointer !== null) return;
-  const up    = heldKeys.has('arrowup')    || heldKeys.has('w');
-  const down  = heldKeys.has('arrowdown')  || heldKeys.has('s');
-  const left  = heldKeys.has('arrowleft')  || heldKeys.has('a');
+  syncKeycapHUD();
+  if (activePointer !== null || padPointer !== null) return;
+  const up = heldKeys.has('arrowup') || heldKeys.has('w');
+  const down = heldKeys.has('arrowdown') || heldKeys.has('s');
+  const left = heldKeys.has('arrowleft') || heldKeys.has('a');
   const right = heldKeys.has('arrowright') || heldKeys.has('d');
 
-  let ky = (up ? 1 : 0) - (down ? 1 : 0);
-  let kx = (right ? 1 : 0) - (left ? 1 : 0);
+  const ky = (up ? 1 : 0) - (down ? 1 : 0);
+  const kx = (right ? 1 : 0) - (left ? 1 : 0);
 
   if (ky === 0 && kx === 0) {
-    knob.style.transform = 'translate(0px, 0px)';
-    joystick.classList.remove('active');
+    renderStickVisual(0, 0, false);
+    el.dpadBtns.forEach((b) => b.classList.remove('pressed'));
     setDrive(0, 0, true);
     return;
   }
 
   const len = Math.hypot(kx, ky);
   const maxR = getMaxRadius();
-  knob.style.transform = `translate(${(kx / len) * maxR}px, ${(-ky / len) * maxR}px)`;
-  joystick.classList.add('active');
+  if (maxR > 0) {
+    renderStickVisual((kx / len) * maxR, (-ky / len) * maxR, true);
+  }
+  el.dpadBtns.forEach((b) => {
+    const match = !b.dataset.stop && parseInt(b.dataset.y, 10) === ky && parseInt(b.dataset.x, 10) === kx;
+    b.classList.toggle('pressed', match);
+  });
 
-  const maxSpd = parseInt(speedSlider.value, 10);
+  const maxSpd = parseInt(el.speed.value, 10);
   setDrive(Math.round((ky / len) * maxSpd), Math.round((kx / len) * maxSpd), true);
+}
+
+function setSpeedValue(val) {
+  const clamped = Math.max(50, Math.min(255, val));
+  el.speed.value = clamped;
+  syncSpeedUI();
+  if (activePointer !== null && (activeStickNorm.nx !== 0 || activeStickNorm.ny !== 0)) {
+    setDrive(Math.round(activeStickNorm.ny * clamped), Math.round(activeStickNorm.nx * clamped));
+  } else if (heldKeys.size > 0) {
+    applyKeyboard();
+  } else if (padVector.y !== 0 || padVector.x !== 0) {
+    applyDpadVector(padVector.y, padVector.x);
+  }
 }
 
 document.addEventListener('keydown', (e) => {
@@ -490,10 +3079,15 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === ' ') {
     e.preventDefault();
-    heldKeys.clear();
-    resetJoystick(true);
+    triggerEmergencyStop();
     return;
   }
+  if (k === '1') { setSpeedValue(100); return; }
+  if (k === '2') { setSpeedValue(180); return; }
+  if (k === '3') { setSpeedValue(255); return; }
+  if (k === '[') { setSpeedValue(parseInt(el.speed.value, 10) - 15); return; }
+  if (k === ']') { setSpeedValue(parseInt(el.speed.value, 10) + 15); return; }
+
   if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
   e.preventDefault();
   if (heldKeys.has(k)) return;
@@ -508,10 +3102,84 @@ document.addEventListener('keyup', (e) => {
   applyKeyboard();
 });
 
-window.addEventListener('blur', () => {
+function safeHaltAll() {
   heldKeys.clear();
+  syncKeycapHUD();
+  clearDpadState();
   resetJoystick(true);
+}
+
+window.addEventListener('blur', safeHaltAll);
+window.addEventListener('orientationchange', safeHaltAll);
+window.addEventListener('pagehide', () => {
+  if (connected) publishRaw('STOP');
 });
+
+[el.joystick, el.dpad, el.btnStop, el.btnStopLand].forEach((node) => {
+  node.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+
+el.btnStop.addEventListener('click', triggerEmergencyStop);
+el.btnStopLand.addEventListener('click', triggerEmergencyStop);
+el.connectBtn.addEventListener('click', toggleConnect);
+el.quickConnectBtn.addEventListener('click', toggleConnect);
+
+el.linkPill.addEventListener('click', () => {
+  setMobileTab('mqtt');
+  haptic(8);
+});
+
+el.navBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setMobileTab(btn.dataset.goto);
+    haptic(8);
+  });
+});
+
+el.swapHandBtn.addEventListener('click', () => {
+  const swapped = el.app.classList.toggle('landscape-swap');
+  el.swapHandBtn.classList.toggle('active', swapped);
+  saveConfig();
+  haptic(10);
+});
+
+el.speed.addEventListener('input', () => setSpeedValue(parseInt(el.speed.value, 10)));
+
+el.presets.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    haptic(10);
+    setSpeedValue(parseInt(btn.dataset.speed, 10));
+  });
+});
+
+[el.host, el.port, el.topic].forEach((input) => {
+  input.addEventListener('input', () => {
+    el.statusTopicPreview.textContent = getStatusTopic();
+    saveConfig();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      input.blur();
+      if (!connected) toggleConnect();
+    }
+  });
+});
+
+el.clearLogBtn.addEventListener('click', () => {
+  el.log.innerHTML = '';
+  txCount = 0;
+  rxCount = 0;
+  updatePktStats();
+  addLog('Console cleared', 'sys');
+});
+
+buildDialTicks();
+loadConfig();
+el.statusTopicPreview.textContent = getStatusTopic();
+syncSpeedUI();
+updateTelemetryUI(0, 0);
+addLog('Console ready · Configure broker and click Connect', 'sys');
+requestAnimationFrame(animateTreads);
 </script>
 </body>
 </html>
