@@ -660,6 +660,201 @@
     color: var(--text);
   }
 
+  .esc-block {
+    margin-top: 2px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    --esc-color: #22c55e;
+  }
+
+  .esc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .esc-title-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .esc-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+
+  .esc-gpio-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    background: var(--well);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  .esc-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .esc-pct-big {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .esc-block.active .esc-pct-big {
+    color: var(--esc-color);
+  }
+
+  .esc-us-val {
+    font-size: 0.72rem;
+    color: var(--muted);
+    background: var(--well);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  .esc-toggle-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--well);
+    color: var(--text-2);
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: border-color 0.16s, background 0.16s, color 0.16s, box-shadow 0.16s, transform 0.08s;
+  }
+
+  .esc-toggle-btn:hover {
+    border-color: #4a546b;
+    color: var(--text);
+  }
+
+  .esc-toggle-btn:active {
+    transform: scale(0.985);
+  }
+
+  .esc-toggle-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .esc-led {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.55);
+    transition: background 0.18s, box-shadow 0.18s;
+  }
+
+  .esc-toggle-btn.on {
+    border-color: var(--esc-color);
+    background: color-mix(in srgb, var(--esc-color) 16%, #0a0c10);
+    color: #fff;
+    box-shadow: 0 0 18px color-mix(in srgb, var(--esc-color) 28%, transparent);
+  }
+
+  .esc-toggle-btn.on .esc-led {
+    background: var(--esc-color);
+    box-shadow: 0 0 10px var(--esc-color);
+  }
+
+  .esc-kbd {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-2);
+  }
+
+  #escSlider {
+    background: linear-gradient(90deg, var(--esc-color) 0%, var(--esc-color) var(--esc-pct, 20%), #1e2330 var(--esc-pct, 20%), #1e2330 100%);
+  }
+
+  #escSlider::-webkit-slider-thumb {
+    border-color: var(--esc-color);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), 0 0 10px color-mix(in srgb, var(--esc-color) 55%, transparent);
+  }
+
+  #escSlider::-moz-range-thumb {
+    border-color: var(--esc-color);
+  }
+
+  .esc-presets {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+
+  .esc-preset-btn {
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-2);
+    padding: 6px 2px;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: border-color 0.14s, background 0.14s, color 0.14s;
+  }
+
+  .esc-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dot-c);
+    opacity: 0.7;
+  }
+
+  .esc-preset-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .esc-preset-btn.active {
+    border-color: var(--dot-c);
+    background: color-mix(in srgb, var(--dot-c) 18%, #0a0c10);
+    color: #fff;
+  }
+
+  .esc-preset-btn.active .esc-dot {
+    opacity: 1;
+    box-shadow: 0 0 7px var(--dot-c);
+  }
+
   .land-mini-telemetry {
     display: none;
     grid-template-columns: repeat(4, 1fr);
@@ -1291,7 +1486,20 @@
 
   .turbine-ring {
     transform-origin: 100px 92px;
-    animation: spin-slow 9s linear infinite;
+    animation: spin-slow var(--turbine-dur, 1.6s) linear infinite;
+    animation-play-state: paused;
+    opacity: 0.32;
+    transition: opacity 0.2s;
+  }
+
+  .turbine-ring.active {
+    animation-play-state: running;
+    opacity: 0.95;
+  }
+
+  .turbine-ring.active circle,
+  .turbine-ring.active path {
+    stroke: var(--turbine-color, #22c55e);
   }
 
   @keyframes spin-slow {
@@ -1589,6 +1797,29 @@
       font-size: 0.66rem;
     }
 
+    .esc-block {
+      padding-top: 8px;
+      gap: 6px;
+    }
+
+    .esc-toggle-btn {
+      padding: 7px 10px;
+      font-size: 0.74rem;
+    }
+
+    .esc-kbd {
+      display: none;
+    }
+
+    .esc-pct-big {
+      font-size: 1.05rem;
+    }
+
+    .esc-preset-btn {
+      padding: 5px 2px;
+      font-size: 0.64rem;
+    }
+
     .deck-head {
       padding-bottom: 7px;
     }
@@ -1826,6 +2057,7 @@
     #panelSpeed {
       order: 1;
       justify-content: space-between;
+      overflow-y: auto;
     }
 
     #panelDeck {
@@ -1866,6 +2098,26 @@
 
     .preset-btn span {
       font-size: 0.64rem;
+    }
+
+    .esc-block {
+      padding-top: 6px;
+      gap: 5px;
+    }
+
+    .esc-toggle-btn {
+      padding: 6px 9px;
+      font-size: 0.7rem;
+    }
+
+    .esc-kbd,
+    .esc-gpio-tag,
+    .esc-presets {
+      display: none;
+    }
+
+    .esc-pct-big {
+      font-size: 1rem;
     }
 
     .land-mini-telemetry {
@@ -2044,6 +2296,39 @@
           </button>
         </div>
 
+        <div id="escBlock" class="esc-block">
+          <div class="esc-top">
+            <div class="esc-title-group">
+              <span class="esc-title">Suction ESC</span>
+              <span class="esc-gpio-tag">GPIO 4</span>
+            </div>
+            <div class="esc-readout">
+              <span id="escPctVal" class="esc-pct-big">60%</span>
+              <span id="escUsVal" class="esc-us-val">1600 µs</span>
+            </div>
+          </div>
+
+          <button id="escToggleBtn" class="esc-toggle-btn" type="button">
+            <span class="esc-toggle-left">
+              <span class="esc-led"></span>
+              <span id="escBtnText">TURBINE OFF</span>
+            </span>
+            <span class="esc-kbd">F</span>
+          </button>
+
+          <div class="slider-shell">
+            <input id="escSlider" type="range" min="50" max="100" step="5" value="60" />
+          </div>
+
+          <div class="esc-presets">
+            <button class="esc-preset-btn active" type="button" data-esc="60" style="--dot-c:#22c55e"><span class="esc-dot"></span><span>60%</span></button>
+            <button class="esc-preset-btn" type="button" data-esc="70" style="--dot-c:#eab308"><span class="esc-dot"></span><span>70%</span></button>
+            <button class="esc-preset-btn" type="button" data-esc="80" style="--dot-c:#f97316"><span class="esc-dot"></span><span>80%</span></button>
+            <button class="esc-preset-btn" type="button" data-esc="90" style="--dot-c:#d946ef"><span class="esc-dot"></span><span>90%</span></button>
+            <button class="esc-preset-btn" type="button" data-esc="100" style="--dot-c:#ef4444"><span class="esc-dot"></span><span>100%</span></button>
+          </div>
+        </div>
+
         <div class="land-mini-telemetry">
           <div class="land-stat"><span>Y</span><b id="landY">0</b></div>
           <div class="land-stat"><span>X</span><b id="landX">0</b></div>
@@ -2066,6 +2351,8 @@
           <div class="key-row"><span>Arrows</span><kbd>↑ ↓ ← →</kbd></div>
           <div class="key-row"><span>Presets</span><kbd>1 / 2 / 3</kbd></div>
           <div class="key-row"><span>Nudge Spd</span><kbd>[ / ]</kbd></div>
+          <div class="key-row"><span>Suction ESC</span><kbd>F</kbd></div>
+          <div class="key-row"><span>ESC Step</span><kbd>- / +</kbd></div>
           <div class="key-row" style="grid-column:1 / -1"><span>Emergency Halt</span><kbd>SPACE</kbd></div>
         </div>
       </div>
@@ -2236,7 +2523,7 @@
             <path d="M88 34l12-10 12 10" fill="none" stroke="#ff5a1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             <rect x="66" y="46" width="68" height="92" rx="8" fill="#0c0f15" stroke="#222938" stroke-width="1.2" />
 
-            <g class="turbine-ring" opacity="0.55">
+            <g id="turbineRing" class="turbine-ring">
               <circle cx="100" cy="92" r="22" fill="none" stroke="#2c3547" stroke-width="1.5" stroke-dasharray="6 4" />
               <path d="M100 74v36M82 92h36M87 79l26 26M113 79l-26 26" stroke="#242c3c" stroke-width="1.2" />
             </g>
@@ -2365,6 +2652,10 @@ let leftWheelPwm = 0;
 let rightWheelPwm = 0;
 let treadOffsetL = 0;
 let treadOffsetR = 0;
+let escOn = false;
+let escPct = 60;
+let escSendTimer = null;
+let lastEscSend = 0;
 
 const el = {
   app: document.getElementById('app'),
@@ -2386,6 +2677,14 @@ const el = {
   speedVal: document.getElementById('speedVal'),
   speedPct: document.getElementById('speedPct'),
   presets: Array.from(document.querySelectorAll('.preset-btn')),
+  escBlock: document.getElementById('escBlock'),
+  escPctVal: document.getElementById('escPctVal'),
+  escUsVal: document.getElementById('escUsVal'),
+  escToggleBtn: document.getElementById('escToggleBtn'),
+  escBtnText: document.getElementById('escBtnText'),
+  escSlider: document.getElementById('escSlider'),
+  escPresets: Array.from(document.querySelectorAll('.esc-preset-btn')),
+  turbineRing: document.getElementById('turbineRing'),
   navBtns: Array.from(document.querySelectorAll('[data-goto]')),
   tabStick: document.getElementById('tabStick'),
   tabPad: document.getElementById('tabPad'),
@@ -2471,6 +2770,7 @@ function saveConfig() {
       port: el.port.value,
       topic: el.topic.value.trim(),
       speed: el.speed.value,
+      escPct: escPct,
       swapHands: el.app.classList.contains('landscape-swap')
     }));
   } catch (_) {}
@@ -2485,6 +2785,7 @@ function loadConfig() {
     if (cfg.port) el.port.value = cfg.port;
     if (cfg.topic) el.topic.value = cfg.topic;
     if (cfg.speed) el.speed.value = Math.max(50, Math.min(255, parseInt(cfg.speed, 10) || 255));
+    if (cfg.escPct) escPct = Math.max(50, Math.min(100, parseInt(cfg.escPct, 10) || 60));
     if (cfg.swapHands) {
       el.app.classList.add('landscape-swap');
       el.swapHandBtn.classList.add('active');
@@ -2514,6 +2815,69 @@ function syncSpeedUI() {
     btn.classList.toggle('active', parseInt(btn.dataset.speed, 10) === v);
   });
   saveConfig();
+}
+
+function getEscColor(pct) {
+  if (pct <= 60) return '#22c55e';
+  if (pct <= 70) return '#eab308';
+  if (pct <= 80) return '#f97316';
+  if (pct <= 90) return '#d946ef';
+  return '#ef4444';
+}
+
+function syncEscUI() {
+  const us = 1000 + Math.round(escPct * 10);
+  const color = getEscColor(escPct);
+  const sliderPct = Math.round(((escPct - 50) / 50) * 100);
+  el.escSlider.value = escPct;
+  el.escSlider.style.setProperty('--esc-pct', sliderPct + '%');
+  el.escBlock.style.setProperty('--esc-color', color);
+  el.escBlock.classList.toggle('active', escOn);
+  el.escPctVal.textContent = escPct + '%';
+  el.escUsVal.textContent = us + ' µs';
+  el.escToggleBtn.classList.toggle('on', escOn);
+  el.escBtnText.textContent = escOn ? 'TURBINE ACTIVE · ' + escPct + '%' : 'TURBINE OFF';
+  el.escPresets.forEach((btn) => {
+    btn.classList.toggle('active', parseInt(btn.dataset.esc, 10) === escPct);
+  });
+  if (el.turbineRing) {
+    el.turbineRing.classList.toggle('active', escOn);
+    el.turbineRing.style.setProperty('--turbine-color', color);
+    const dur = Math.max(0.4, 2.2 - (escPct - 50) * 0.032).toFixed(2) + 's';
+    el.turbineRing.style.setProperty('--turbine-dur', dur);
+  }
+}
+
+function sendEscLevel(pct, immediate = false) {
+  escPct = Math.max(50, Math.min(100, Math.round(pct)));
+  syncEscUI();
+  saveConfig();
+  const fire = () => {
+    escSendTimer = null;
+    lastEscSend = Date.now();
+    publishRaw('ESC:SET:' + escPct);
+  };
+  if (escSendTimer) {
+    clearTimeout(escSendTimer);
+    escSendTimer = null;
+  }
+  const elapsed = Date.now() - lastEscSend;
+  if (immediate || elapsed >= 120) {
+    fire();
+  } else {
+    escSendTimer = setTimeout(fire, 120 - elapsed);
+  }
+}
+
+function toggleEscPower() {
+  escOn = !escOn;
+  syncEscUI();
+  haptic(escOn ? 18 : 10);
+  if (escOn) {
+    publishRaw('ESC:' + escPct);
+  } else {
+    publishRaw('ESC:OFF');
+  }
 }
 
 function updatePktStats() {
@@ -2568,8 +2932,11 @@ function toggleConnect() {
   if (connected && client) {
     manualDisconnect = true;
     setDrive(0, 0, true);
+    if (escOn) publishRaw('ESC:OFF');
     try { client.disconnect(); } catch (_) {}
     connected = false;
+    escOn = false;
+    syncEscUI();
     setLinkStatus('', 'DISCONNECTED');
     setRobotBadge('', 'OFFLINE');
     el.rttVal.textContent = '-- ms';
@@ -2604,6 +2971,8 @@ function toggleConnect() {
 
   client.onConnectionLost = (resp) => {
     connected = false;
+    escOn = false;
+    syncEscUI();
     setConnectButtons(false);
     el.rttVal.textContent = '-- ms';
     setRobotBadge('', 'OFFLINE');
@@ -2624,9 +2993,22 @@ function toggleConnect() {
       el.rttVal.textContent = rtt + ' ms';
       lastTxMs = 0;
     }
-    if (payload === 'READY') {
+    if (payload.startsWith('ESC:')) {
+      const parts = payload.split(':');
+      escOn = parts[1] === 'ON';
+      if (parts.length >= 3) {
+        const rxPct = parseInt(parts[2], 10);
+        if (!Number.isNaN(rxPct) && rxPct >= 50 && rxPct <= 100) {
+          escPct = rxPct;
+          saveConfig();
+        }
+      }
+      syncEscUI();
+    } else if (payload === 'READY') {
       setRobotBadge('ok', 'READY');
     } else if (payload === 'MODE_BT') {
+      escOn = false;
+      syncEscUI();
       setRobotBadge('warn', 'BT MODE');
     } else if (payload === 'STOP') {
       setRobotBadge('ok', 'IDLE');
@@ -2647,6 +3029,7 @@ function toggleConnect() {
       const subTopic = getStatusTopic();
       client.subscribe(subTopic);
       addLog(`Connected · sub ${subTopic}`, 'sys');
+      setTimeout(() => { if (connected) publishRaw('ESC:STATUS'); }, 150);
       haptic(18);
       if (el.app.getAttribute('data-mobile-tab') === 'mqtt') {
         setMobileTab('drive');
@@ -3087,6 +3470,9 @@ document.addEventListener('keydown', (e) => {
   if (k === '3') { setSpeedValue(255); return; }
   if (k === '[') { setSpeedValue(parseInt(el.speed.value, 10) - 15); return; }
   if (k === ']') { setSpeedValue(parseInt(el.speed.value, 10) + 15); return; }
+  if (k === 'f') { toggleEscPower(); return; }
+  if (k === '-' || k === '_') { sendEscLevel(escPct - 5, true); return; }
+  if (k === '=' || k === '+') { sendEscLevel(escPct + 5, true); return; }
 
   if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
   e.preventDefault();
@@ -3152,6 +3538,23 @@ el.presets.forEach((btn) => {
   });
 });
 
+el.escToggleBtn.addEventListener('click', toggleEscPower);
+
+el.escSlider.addEventListener('input', () => {
+  sendEscLevel(parseInt(el.escSlider.value, 10), false);
+});
+
+el.escSlider.addEventListener('change', () => {
+  sendEscLevel(parseInt(el.escSlider.value, 10), true);
+});
+
+el.escPresets.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    haptic(10);
+    sendEscLevel(parseInt(btn.dataset.esc, 10), true);
+  });
+});
+
 [el.host, el.port, el.topic].forEach((input) => {
   input.addEventListener('input', () => {
     el.statusTopicPreview.textContent = getStatusTopic();
@@ -3177,6 +3580,7 @@ buildDialTicks();
 loadConfig();
 el.statusTopicPreview.textContent = getStatusTopic();
 syncSpeedUI();
+syncEscUI();
 updateTelemetryUI(0, 0);
 addLog('Console ready · Configure broker and click Connect', 'sys');
 requestAnimationFrame(animateTreads);

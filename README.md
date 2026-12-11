@@ -9,8 +9,9 @@ Firmware and web control interface for an ESP32-based 4WD differential-drive rob
 - Mode indicator via the onboard status LED (`GPIO 2`): ON in Bluetooth mode, OFF in Wi-Fi mode.
 - Automatic motor stop when switching modes or when Wi-Fi, MQTT, or an active Bluetooth gamepad disconnects.
 - 4-channel 8-bit LEDC PWM control at 1 kHz with deadzone filtering and minimum PWM scaling (`MIN_PWM = 70`) to overcome motor stall friction.
+- Dedicated 50 Hz 16-bit LEDC PWM channel (`GPIO 4`, channel `4`) for a 3-phase brushless suction-fan ESC (`1000–2000 µs`), with soft-start ramping, automatic arming, NVS flash level persistence, and DualShock 4 Lightbar + rumble feedback.
 - Arcade-to-tank drive mixing with configurable turn sharpness (`TURN_SHARPNESS = 1.25`) and per-motor direction inversion flags.
-- Single-file browser control panel (`web/index.html`) using Paho MQTT over WebSocket, featuring an interactive touch/mouse joystick, keyboard support (`WASD` and Arrow keys), adjustable max speed, emergency stop, and a live TX/RX log.
+- Single-file browser control panel (`web/index.html`) using Paho MQTT over WebSocket, featuring an interactive touch/mouse joystick, keyboard support (`WASD` and Arrow keys), adjustable max speed, suction turbine ESC control (`50%–100%`), emergency stop, and a live TX/RX log.
 - Early brownout detector disable to prevent spurious resets during high motor or radio current draw.
 
 ## Project Structure
@@ -41,6 +42,12 @@ Target board: ESP32 DevKit (`esp32dev`) connected to four DC motors via H-bridge
 | Rear Left | GPIO 32 | 2 | GPIO 18 (`IN1`) | GPIO 19 (`IN2`) | `true` |
 | Rear Right | GPIO 23 | 3 | GPIO 21 (`IN3`) | GPIO 22 (`IN4`) | `false` |
 
+### Suction Turbine ESC Pin
+
+| Function | Constant | Pin | LEDC Channel | Signal | Wiring Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Brushless ESC Signal | `ESC_PIN` | GPIO 4 | 4 (Timer 2) | 50 Hz, 16-bit (`1000–2000 µs`) | Connect ESC **Signal (White)** to `GPIO 4` and **GND (Black)** to ESP32 `GND`. Leave **+5V BEC (Red)** disconnected if ESP32 has its own power supply (never connect to `3V3`). |
+
 ### Mode Control and Indicator Pins
 
 | Function | Constant | Default Pin | Details |
@@ -57,6 +64,11 @@ Target board: ESP32 DevKit (`esp32dev`) connected to four DC motors via H-bridge
 | `MIN_PWM` | `70` | Minimum PWM duty applied for any non-zero drive input (inputs with `abs(v) < 15` stop the motor) |
 | `TURN_SHARPNESS` | `1.25f` | Controls inner-wheel speed reduction during curved turns |
 | `REVERSE_*` | See table | Flips motor rotation direction in software without rewiring |
+| `ESC_FREQ` / `ESC_RES` | `50` / `16` | 50 Hz, 16-bit PWM signal for standard RC brushless ESCs |
+| `ESC_MIN_US` / `ESC_MAX_US` | `1000` / `2000` | ESC off/arming pulse width and 100% full-throttle pulse width in µs |
+| `ESC_DEFAULT_PCT` | `60` | Default suction ESC level (%) before a custom level is saved in NVS flash |
+| `ESC_STEP_PCT` | `10` | Step size (%) when pressing `L1` / `R1` on DualShock 4 (`60%–100%`) |
+| `ESC_RAMP_STEP_US` / `ESC_RAMP_INTERVAL_MS` | `20` / `20` | Soft-start ramp rate when increasing ESC throttle |
 
 ## Prerequisites
 
@@ -82,9 +94,17 @@ const char* TOPIC_CMD     = "robot/cmd";
 const char* TOPIC_STATUS  = "robot/status";
 ```
 
-### 2. MQTT Broker (Mosquitto Example)
+### 2. Setting Up the MQTT Server (Eclipse Mosquitto)
 
-Ensure your Mosquitto configuration exposes both TCP (`1883`) and WebSocket (`9001`) listeners on your local network:
+The robot requires a local MQTT broker with **two listeners**:
+- **Port `1883` (`mqtt`)**: TCP connection for the ESP32.
+- **Port `9001` (`websockets`)**: WebSocket connection for `web/index.html` in the browser.
+
+Your computer (running the broker), the ESP32, and any phone/browser opening `web/index.html` must be connected to the **same Wi-Fi network or mobile hotspot**.
+
+#### Step 1: Create `mosquitto.conf`
+
+Create a config file named `mosquitto.conf` with the following contents:
 
 ```conf
 listener 1883 0.0.0.0
@@ -95,6 +115,77 @@ protocol websockets
 
 allow_anonymous true
 ```
+
+#### Step 2: Install and Run the Broker
+
+##### Option A: Windows (Recommended)
+
+1. Install Eclipse Mosquitto using `winget` (or download the installer from [mosquitto.org/download](https://mosquitto.org/download/)):
+
+```powershell
+winget install EclipseFoundation.Mosquitto
+```
+
+2. Open **PowerShell as Administrator** and allow ports `1883` and `9001` through Windows Firewall:
+
+```powershell
+New-NetFirewallRule -DisplayName "MQTT TCP 1883" -Direction Inbound -Protocol TCP -LocalPort 1883 -Action Allow
+New-NetFirewallRule -DisplayName "MQTT WebSocket 9001" -Direction Inbound -Protocol TCP -LocalPort 9001 -Action Allow
+```
+
+3. Stop the default background service (if running) so it does not occupy port `1883`, then launch Mosquitto with your `mosquitto.conf` in verbose mode to view live connections:
+
+```powershell
+Stop-Service mosquitto -ErrorAction SilentlyContinue
+& "C:\Program Files\mosquitto\mosquitto.exe" -c .\mosquitto.conf -v
+```
+
+*(Alternatively, copy your settings into `C:\Program Files\mosquitto\mosquitto.conf` and run `Restart-Service mosquitto` in an elevated PowerShell to run it permanently in the background.)*
+
+##### Option B: Docker (Windows / macOS / Linux)
+
+From the folder containing `mosquitto.conf`:
+
+```bash
+docker run -it --rm -p 1883:1883 -p 9001:9001 -v "$(pwd)/mosquitto.conf:/mosquitto/config/mosquitto.conf" eclipse-mosquitto:2
+```
+
+*(In Windows PowerShell, replace `$(pwd)` with `${PWD}`.)*
+
+##### Option C: Linux (Ubuntu / Debian)
+
+```bash
+sudo apt update
+sudo apt install -y mosquitto mosquitto-clients
+sudo cp mosquitto.conf /etc/mosquitto/conf.d/robot.conf
+sudo systemctl enable --now mosquitto
+sudo systemctl restart mosquitto
+```
+
+#### Step 3: Find Your Broker IP Address
+
+- **Windows**: Run `ipconfig` and look for the `IPv4 Address` under your active Wi-Fi adapter (for example `192.168.1.100`, or `172.20.10.2` when tethered to an iPhone hotspot).
+- **Linux / macOS**: Run `hostname -I` or `ifconfig`.
+
+Update `MQTT_BROKER` in `src/main.cpp` with this IP address before flashing, and enter the same IP into the **Broker Host** field in `web/index.html` (port `9001`).
+
+#### Step 4: Verify the MQTT Server
+
+Open two terminals on the broker PC to confirm messages flow through port `1883`:
+
+Terminal 1 (subscribe):
+
+```powershell
+& "C:\Program Files\mosquitto\mosquitto_sub.exe" -h 127.0.0.1 -t "robot/#" -v
+```
+
+Terminal 2 (publish):
+
+```powershell
+& "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -t "robot/cmd" -m "ESC:STATUS"
+```
+
+If Terminal 1 prints `robot/cmd ESC:STATUS`, your MQTT server is running properly.
 
 ## Build and Flash
 
@@ -133,9 +224,22 @@ Switch to Bluetooth mode and put a supported Bluetooth controller into pairing m
 | Left Stick Y | Forward / backward throttle (deadzone 40, scaled from 512 to 255) |
 | Left Stick X or Right Stick X | Steering (uses whichever axis has greater deflection) |
 | D-Pad | Full-speed directional and diagonal override (`-255` / `255`) |
-| Button A | Immediate stop |
+| Button A (Cross `X`) | Immediate stop for the 4 drive wheels (keeps suction ESC state unchanged) |
+| Button B (Circle `O`) | Toggle suction ESC ON / OFF (soft-start on ON, immediate cut on OFF) |
+| `R1` / `L1` | Increase / decrease suction ESC level by 10% (`60%` to `100%`), auto-saved to flash |
 
-If the active gamepad disconnects while driving, all motors stop automatically.
+On **DualShock 4**, the Lightbar color reflects the active suction ESC state and the controller rumbles on toggle/step/limit:
+
+| ESC State / Level | Pulse Width | DS4 Lightbar Color |
+| :--- | :--- | :--- |
+| OFF | `1000 µs` | Blue |
+| 60% | `1600 µs` | Green |
+| 70% | `1700 µs` | Yellow |
+| 80% | `1800 µs` | Orange |
+| 90% | `1900 µs` | Magenta |
+| 100% | `2000 µs` | Red |
+
+If the active gamepad disconnects while driving, all drive motors and the suction ESC stop automatically.
 
 ### MQTT Protocol (Wi-Fi Mode)
 
@@ -166,7 +270,18 @@ Discrete commands accept an optional `:<speed>` suffix (`0` to `255`, defaulting
 | `FORWARD_RIGHT[:speed]` | Curve forward-right via `arcade(speed, speed)` |
 | `BACKWARD_LEFT[:speed]` | Curve backward-left via `arcade(-speed, -speed)` |
 | `BACKWARD_RIGHT[:speed]` | Curve backward-right via `arcade(-speed, speed)` |
-| `STOP` (or any other payload) | Stop all motors |
+| `STOP` (or any other payload) | Stop all 4 drive motors (leaves suction ESC state unchanged) |
+
+#### Suction ESC Commands
+
+| Command | Behavior |
+| :--- | :--- |
+| `ESC:ON` | Turn suction ESC ON at the saved throttle percentage |
+| `ESC:OFF` | Turn suction ESC OFF immediately (`1000 µs`) |
+| `ESC:TOGGLE` | Toggle suction ESC ON / OFF |
+| `ESC:SET:<50-100>` | Update and save suction throttle percentage without forcing power ON |
+| `ESC:<50-100>` | Set, save, and turn suction ESC ON at `<pct>%` (`ESC:0` turns OFF) |
+| `ESC:STATUS` | Request current status (`ESC:<ON\|OFF>:<pct>:<us>` on `robot/status`) |
 
 ### Web Control Interface
 
@@ -178,7 +293,8 @@ Discrete commands accept an optional `:<speed>` suffix (`0` to `255`, defaulting
    - **Virtual Joystick**: Drag with mouse or touch. Updates are throttled to 70 ms intervals, and releasing immediately sends `STOP`.
    - **Keyboard**: `W`, `A`, `S`, `D` or Arrow keys (supports diagonal combinations). Press `Space` to stop immediately.
    - **Max Speed Slider**: Limits peak output between `50` and `255`.
-   - **STOP Button**: Immediately halts the robot. Switching away from the browser window also triggers an automatic stop.
+   - **Suction ESC Control**: Toggle turbine ON/OFF (`F` key), drag slider (`50%–100%`, keys `-` / `+`), or pick color-coded presets (`60%–100%`) synced with the ESP32 flash level.
+   - **STOP Button**: Immediately halts the 4 drive wheels. Switching away from the browser window also triggers an automatic wheel stop.
 
 Note: `web/index.html` loads Paho MQTT (`1.1.0`) from Cloudflare CDN (`cdnjs.cloudflare.com`), so the client device needs internet access on first load unless the script is hosted locally.
 
