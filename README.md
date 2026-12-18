@@ -7,27 +7,41 @@ Firmware and web control interface for an ESP32-based 4WD differential-drive rob
 - Mutually exclusive Bluetooth-only and Wi-Fi MQTT-only operating modes to eliminate 2.4 GHz RF contention and network blocking during gamepad driving.
 - Manual mode switching via the onboard ESP32 `BOOT` button (`GPIO 0`, configurable to any free GPIO), with the active mode persisted in NVS flash (`Preferences`) across reboots.
 - Mode indicator via the onboard status LED (`GPIO 2`): ON in Bluetooth mode, OFF in Wi-Fi mode.
-- Automatic motor stop when switching modes or when Wi-Fi, MQTT, or an active Bluetooth gamepad disconnects.
-- 4-channel 8-bit LEDC PWM control at 1 kHz with deadzone filtering and minimum PWM scaling (`MIN_PWM = 70`) to overcome motor stall friction.
-- Dedicated 50 Hz 16-bit LEDC PWM channel (`GPIO 4`, channel `4`) for a 3-phase brushless suction-fan ESC (`1000–2000 µs`), with soft-start ramping, automatic arming, NVS flash level persistence, and DualShock 4 Lightbar + rumble feedback.
-- Arcade-to-tank drive mixing with configurable turn sharpness (`TURN_SHARPNESS = 1.25`) and per-motor direction inversion flags.
-- Single-file browser control panel (`web/index.html`) using Paho MQTT over WebSocket, featuring an interactive touch/mouse joystick, keyboard support (`WASD` and Arrow keys), adjustable max speed, suction turbine ESC control (`50%–100%`), emergency stop, and a live TX/RX log.
-- Early brownout detector disable to prevent spurious resets during high motor or radio current draw.
+- Automatic motor stop when switching modes, when Wi-Fi or MQTT disconnects, when the active Bluetooth gamepad disconnects, or when MQTT drive heartbeats time out (`DRIVE_WATCHDOG_MS = 700 ms`, keeping the suction ESC active to prevent wall detachment).
+- 4-channel 8-bit LEDC PWM control at 1 kHz with deadzone filtering, minimum PWM scaling (`MIN_PWM = 70`) to overcome motor stall friction, and glitch-free early GPIO/LEDC initialization at boot.
+- Dedicated 50 Hz 16-bit LEDC PWM channel (`GPIO 4`, channel `4`) for a 3-phase brushless suction-fan Electronic Speed Controller (ESC, `1000–2000 µs`), with soft-start ramping, automatic arming, strict MQTT payload validation, NVS flash level persistence, and DualShock 4 Lightbar + rumble feedback.
+- Per-slot Bluetooth gamepad state tracking and active-driver arbitration so connecting or disconnecting a secondary controller does not disrupt the active driver or cut suction power while another controller remains connected.
+- Arcade-to-tank drive mixing with configurable turn sharpness (`TURN_SHARPNESS = 1.25`), normalized diagonal MQTT drive vectors, and per-motor direction inversion flags.
+- Offline-capable browser control panel (`web/index.html` + local `web/vendor/paho-mqtt.min.js`) using Paho MQTT over WS or WSS/TLS, featuring an interactive touch/mouse joystick, 250 ms drive heartbeat, real robot presence tracking via MQTT LWT (`robot/online`), modifier-safe keyboard support (`WASD`, Arrows, `Space` emergency stop), adjustable max speed, suction turbine ESC control (`50%–100%`), and a live TX/RX log.
+- Hardware Task Watchdog (`esp_task_wdt`, 5 s timeout) and Brownout Detector enabled by default (configurable via `DISABLE_BROWNOUT` in `include/conf.h`).
 
 ## Project Structure
 
 ```text
 .
 ├── platformio.ini
+├── include/
+│   ├── actuators.h
+│   ├── conf.h
+│   ├── connect.h
+│   └── control.h
 ├── src/
+│   ├── actuators.cpp
+│   ├── control.cpp
 │   └── main.cpp
 └── web/
-    └── index.html
+    ├── index.html
+    └── vendor/
+        └── paho-mqtt.min.js
 ```
 
-- `platformio.ini`: PlatformIO build configuration (`esp32dev`, `espressif32@6.12.0`, Bluepad32 Arduino framework package, `huge_app.csv` partition table, `PubSubClient`).
-- `src/main.cpp`: ESP32 firmware for motor control, mode switching, Bluepad32 gamepad handling, Wi-Fi management, and MQTT messaging.
-- `web/index.html`: Standalone HTML/CSS/JS web dashboard communicating with the MQTT broker over WebSockets.
+- `platformio.ini`: PlatformIO build configuration (`esp32dev`, `espressif32@6.12.0`, pinned Bluepad32 Arduino framework commit, `huge_app.csv` partition table, `knolleary/PubSubClient@2.8`).
+- `include/conf.h`: Pin assignments, PWM/ESC tuning, MQTT topics, watchdog timeouts, and feature flags.
+- `include/connect.h`: Wi-Fi credentials and MQTT broker IP.
+- `src/main.cpp`: Early hardware initialization, Brownout/TWDT setup, and main loop.
+- `src/actuators.cpp`: 4WD H-bridge LEDC drive mixing and suction ESC soft-start control.
+- `src/control.cpp`: Bluepad32 multi-gamepad handling, debounced `BOOT` mode button, Wi-Fi/MQTT lifecycle, LWT presence, and drive watchdog.
+- `web/index.html` & `web/vendor/paho-mqtt.min.js`: Offline-capable web dashboard communicating with the MQTT broker over WebSockets (`ws://` or `wss://`).
 
 ## Hardware and Pinout
 
@@ -55,7 +69,7 @@ Target board: ESP32 DevKit (`esp32dev`) connected to four DC motors via H-bridge
 | Mode Toggle Button | `MODE_BTN_PIN` | GPIO 0 | Onboard `BOOT` button (`INPUT_PULLUP`, active LOW); can be remapped to an external button |
 | Status LED | `STATUS_LED_PIN` | GPIO 2 | Onboard ESP32 DevKit LED |
 
-### Motor Tuning Constants (`src/main.cpp`)
+### Motor, Safety, and ESC Tuning Constants (`include/conf.h`)
 
 | Constant | Default | Description |
 | :--- | :--- | :--- |
@@ -66,9 +80,14 @@ Target board: ESP32 DevKit (`esp32dev`) connected to four DC motors via H-bridge
 | `REVERSE_*` | See table | Flips motor rotation direction in software without rewiring |
 | `ESC_FREQ` / `ESC_RES` | `50` / `16` | 50 Hz, 16-bit PWM signal for standard RC brushless ESCs |
 | `ESC_MIN_US` / `ESC_MAX_US` | `1000` / `2000` | ESC off/arming pulse width and 100% full-throttle pulse width in µs |
+| `ESC_MIN_PCT` / `ESC_DS4_MIN_PCT` | `50` / `60` | Minimum ESC level for Web (`50%`) and DS4 `L1` floor (`60%`, never jumps upward if already below `60%`) |
 | `ESC_DEFAULT_PCT` | `60` | Default suction ESC level (%) before a custom level is saved in NVS flash |
 | `ESC_STEP_PCT` | `10` | Step size (%) when pressing `L1` / `R1` on DualShock 4 (`60%–100%`) |
 | `ESC_RAMP_STEP_US` / `ESC_RAMP_INTERVAL_MS` | `20` / `20` | Soft-start ramp rate when increasing ESC throttle |
+| `DRIVE_WATCHDOG_MS` | `700` | Stops drive wheels if no MQTT drive command/heartbeat arrives within 700 ms (keeps suction ESC state intact) |
+| `MQTT_KEEPALIVE_SEC` | `5` | MQTT keepalive interval for faster broker disconnect & LWT detection |
+| `WDT_TIMEOUT_SEC` | `5` | ESP32 Hardware Task Watchdog (`esp_task_wdt`) timeout in seconds |
+| `DISABLE_BROWNOUT` | `0` | Brownout detector enabled by default (`0`); set to `1` only if power supply wiring causes spurious resets |
 
 ## Prerequisites
 
@@ -82,17 +101,20 @@ Target board: ESP32 DevKit (`esp32dev`) connected to four DC motors via H-bridge
 
 ### 1. Firmware Network Settings
 
-Edit the network and MQTT constants in `src/main.cpp` before building:
+Edit `include/connect.h` and set your Wi-Fi credentials and MQTT broker IP before building:
 
 ```cpp
-const char* WIFI_SSID     = "YOUR_WIFI_SSID";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-const char* MQTT_BROKER   = "192.168.1.100";
-const int   MQTT_PORT     = 1883;
-const char* MQTT_CLIENT   = "esp32_robot";
-const char* TOPIC_CMD     = "robot/cmd";
-const char* TOPIC_STATUS  = "robot/status";
+#ifndef CONNECT_H
+#define CONNECT_H
+
+const char* const WIFI_SSID     = "YOUR_WIFI_SSID";
+const char* const WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+const char* const MQTT_BROKER   = "192.168.1.100";
+
+#endif
 ```
+
+Other MQTT parameters (`MQTT_PORT`, `MQTT_CLIENT`, `TOPIC_CMD`, `TOPIC_STATUS`, `TOPIC_ONLINE`) live in `include/conf.h`.
 
 ### 2. Setting Up the MQTT Server (Eclipse Mosquitto)
 
@@ -167,7 +189,7 @@ sudo systemctl restart mosquitto
 - **Windows**: Run `ipconfig` and look for the `IPv4 Address` under your active Wi-Fi adapter (for example `192.168.1.100`, or `172.20.10.2` when tethered to an iPhone hotspot).
 - **Linux / macOS**: Run `hostname -I` or `ifconfig`.
 
-Update `MQTT_BROKER` in `src/main.cpp` with this IP address before flashing, and enter the same IP into the **Broker Host** field in `web/index.html` (port `9001`).
+Update `MQTT_BROKER` in `include/connect.h` with this IP address before flashing, and enter the same IP into the **Broker Host** field in `web/index.html` (port `9001`).
 
 #### Step 4: Verify the MQTT Server
 
@@ -239,11 +261,15 @@ On **DualShock 4**, the Lightbar color reflects the active suction ESC state and
 | 90% | `1900 µs` | Magenta |
 | 100% | `2000 µs` | Red |
 
-If the active gamepad disconnects while driving, all drive motors and the suction ESC stop automatically.
+If the active driving gamepad disconnects, the 4 drive motors stop immediately. The suction ESC is turned off automatically once no Bluetooth gamepads remain connected.
 
 ### MQTT Protocol (Wi-Fi Mode)
 
-The ESP32 subscribes to `robot/cmd` and publishes acknowledgments and connection state (`READY`, or `MODE_BT` when switching away) to `robot/status`. All incoming command strings are converted to uppercase.
+The ESP32 subscribes to `robot/cmd`, publishes acknowledgments and drive/ESC state to `robot/status`, and publishes retained presence state on `robot/online` (`ONLINE` on connect, `MODE_BT` before switching to Bluetooth, and MQTT Last Will `OFFLINE` on unexpected power/network loss with a 5 s keepalive). All incoming command payloads are trimmed of leading/trailing whitespace and converted to uppercase.
+
+#### Drive Watchdog (MQTT Safety)
+
+While moving under MQTT control, the ESP32 expects a drive command or heartbeat at least every `700 ms` (`DRIVE_WATCHDOG_MS`). The web dashboard automatically sends a silent drive heartbeat every `250 ms` while a non-zero drive vector is active. If the browser freezes or loses connectivity, the ESP32 stops all 4 drive wheels after `700 ms` while **keeping the suction ESC running** so the robot does not fall off the wall.
 
 #### Continuous Arcade Drive
 
@@ -253,6 +279,7 @@ DRIVE:<y>,<x>
 
 - `y`: Forward/backward throttle in the range `-255` to `255` (positive is forward).
 - `x`: Steering in the range `-255` to `255` (positive turns right, negative turns left; defaults to `0` if omitted).
+- When `y == 0` and `x == 0`, the robot stops all drive wheels and publishes `STOP`.
 - When `y == 0`, the robot pivots in place (`left = x`, `right = -x`).
 - When both `y` and `x` are non-zero, outer wheels receive `min(round(hypot(x, y)), 255)` and inner wheels are scaled by `max(0, 1 - (|x| / hypot(x, y)) * TURN_SHARPNESS)`.
 
@@ -266,13 +293,15 @@ Discrete commands accept an optional `:<speed>` suffix (`0` to `255`, defaulting
 | `BACKWARD[:speed]` | Move straight backward |
 | `LEFT[:speed]` | Spin left in place |
 | `RIGHT[:speed]` | Spin right in place |
-| `FORWARD_LEFT[:speed]` | Curve forward-left via `arcade(speed, -speed)` |
-| `FORWARD_RIGHT[:speed]` | Curve forward-right via `arcade(speed, speed)` |
-| `BACKWARD_LEFT[:speed]` | Curve backward-left via `arcade(-speed, -speed)` |
-| `BACKWARD_RIGHT[:speed]` | Curve backward-right via `arcade(-speed, speed)` |
+| `FORWARD_LEFT[:speed]` | Curve forward-left with normalized diagonal vector (`round(speed * 0.7071)`) |
+| `FORWARD_RIGHT[:speed]` | Curve forward-right with normalized diagonal vector (`round(speed * 0.7071)`) |
+| `BACKWARD_LEFT[:speed]` | Curve backward-left with normalized diagonal vector (`round(speed * 0.7071)`) |
+| `BACKWARD_RIGHT[:speed]` | Curve backward-right with normalized diagonal vector (`round(speed * 0.7071)`) |
 | `STOP` (or any other payload) | Stop all 4 drive motors (leaves suction ESC state unchanged) |
 
 #### Suction ESC Commands
+
+Malformed numeric or text payloads (for example `ESC:ABC` or `ESC:SET:xyz`) are safely ignored instead of turning off the suction ESC. Trailing newlines/whitespace (for example `ESC:ON\n`) are trimmed before parsing.
 
 | Command | Behavior |
 | :--- | :--- |
@@ -286,22 +315,20 @@ Discrete commands accept an optional `:<speed>` suffix (`0` to `255`, defaulting
 ### Web Control Interface
 
 1. Switch the ESP32 to Wi-Fi mode (the `GPIO 2` LED turns OFF) and wait for `MQTT connecting...OK` on Serial Monitor.
-2. Open `web/index.html` in a web browser (desktop or mobile).
-3. Enter the MQTT broker IP address, WebSocket port (`9001` by default), and command topic (`robot/cmd`).
-4. Click **Connect**. The page automatically subscribes to the matching status topic (replacing `cmd` with `status`).
+2. Open `web/index.html` in a web browser (desktop or mobile). Keep the `web/vendor/paho-mqtt.min.js` folder alongside `web/index.html` for full offline LAN operation.
+3. Enter the MQTT broker IP address, WebSocket port (`9001` by default), command topic (`robot/cmd`), and optionally toggle **WSS / TLS Encrypted** when serving over HTTPS or connecting to a TLS-enabled broker.
+4. Click **Connect**. The page subscribes to both the status topic (`robot/status`) and presence topic (`robot/online`) and waits for real robot confirmation (`WAITING BOT` -> `READY` or `OFFLINE`).
 5. Control the robot using:
-   - **Virtual Joystick**: Drag with mouse or touch. Updates are throttled to 70 ms intervals, and releasing immediately sends `STOP`.
-   - **Keyboard**: `W`, `A`, `S`, `D` or Arrow keys (supports diagonal combinations). Press `Space` to stop immediately.
+   - **Virtual Joystick**: Drag with mouse or touch. Updates are throttled to 70 ms intervals, a 250 ms heartbeat keeps the ESP32 drive watchdog fed while held, and releasing immediately sends `STOP`.
+   - **Keyboard**: `W`, `A`, `S`, `D` or Arrow keys (supports diagonal combinations). Press `Space` to stop immediately (works even right after dragging sliders). Browser shortcuts using `Ctrl`, `Alt`, or `Meta` are ignored so `Ctrl+F`, `Ctrl+S`, and zoom shortcuts never actuate the robot.
    - **Max Speed Slider**: Limits peak output between `50` and `255`.
-   - **Suction ESC Control**: Toggle turbine ON/OFF (`F` key), drag slider (`50%–100%`, keys `-` / `+`), or pick color-coded presets (`60%–100%`) synced with the ESP32 flash level.
-   - **STOP Button**: Immediately halts the 4 drive wheels. Switching away from the browser window also triggers an automatic wheel stop.
-
-Note: `web/index.html` loads Paho MQTT (`1.1.0`) from Cloudflare CDN (`cdnjs.cloudflare.com`), so the client device needs internet access on first load unless the script is hosted locally.
+   - **Suction ESC Control**: Toggle turbine ON/OFF (`F` key, only enabled when broker and robot are online), drag slider (`50%–100%`, keys `-` / `+`), or pick color-coded presets (`60%–100%`) synced with the ESP32 flash level.
+   - **STOP Button**: Immediately halts the 4 drive wheels. Switching tabs (`visibilitychange`) or leaving the browser window (`blur`) triggers an automatic wheel stop.
 
 ## Troubleshooting
 
 - **BOOT button does not switch modes while flashing**: Only press `GPIO 0` after the ESP32 has finished booting. Holding `GPIO 0` during power-on or reset enters the ESP32 serial bootloader.
 - **Gamepad will not connect**: Verify that the robot is in Bluetooth mode (`GPIO 2` LED is ON). In Wi-Fi mode, new Bluetooth connections are disabled and paired controllers are automatically disconnected.
 - **Web page cannot connect to MQTT**: Confirm that the robot is in Wi-Fi mode, the broker has a WebSocket listener enabled on port `9001`, and your firewall allows incoming connections on ports `1883` and `9001`.
-- **Motors spin in the wrong direction**: Toggle the corresponding `REVERSE_*` constant in `src/main.cpp` and re-upload.
-- **ESP32 resets when motors start**: Although the brownout detector is disabled in firmware, ensure the motors have a dedicated power supply sharing a common ground with the ESP32.
+- **Motors spin in the wrong direction**: Toggle the corresponding `REVERSE_*` constant in `include/conf.h` and re-upload.
+- **ESP32 resets when motors start**: The brownout detector is enabled by default for safety. Ensure motors and the suction ESC have a dedicated power supply with adequate bulk capacitance sharing a common ground with the ESP32. As a temporary bench workaround only, you can set `#define DISABLE_BROWNOUT 1` in `include/conf.h` (the Hardware Task Watchdog remains active).

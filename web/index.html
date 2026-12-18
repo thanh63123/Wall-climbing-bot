@@ -9,7 +9,7 @@
 <title>CLIMBER-04 // ESP32 4WD Control Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
 <style>
   *, *::before, *::after {
     box-sizing: border-box;
@@ -476,6 +476,28 @@
   .sub-topic-row b {
     color: var(--ok);
     font-weight: 600;
+  }
+
+  .ssl-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-2);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ssl-toggle-row input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+    cursor: pointer;
   }
 
   .mobile-link-note {
@@ -2230,7 +2252,7 @@
       <div id="panelConfig" class="panel" data-tab="mqtt">
         <div class="panel-head">
           <div class="panel-title">MQTT Link</div>
-          <span class="panel-tag">WS // PAHO</span>
+          <span id="wsProtoTag" class="panel-tag">WS // PAHO</span>
         </div>
 
         <div class="form-grid">
@@ -2248,9 +2270,19 @@
           </div>
         </div>
 
+        <label class="ssl-toggle-row" for="useSsl">
+          <span>WSS / TLS ENCRYPTED</span>
+          <input id="useSsl" type="checkbox" />
+        </label>
+
         <div class="sub-topic-row">
           <span>STATUS SUB</span>
           <b id="statusTopicPreview">robot/status</b>
+        </div>
+
+        <div class="sub-topic-row">
+          <span>ONLINE SUB</span>
+          <b id="onlineTopicPreview">robot/online</b>
         </div>
 
         <button id="connectBtn" class="btn-primary" type="button">Connect Broker</button>
@@ -2619,23 +2651,30 @@
 
   <footer class="footer-bar">
     <span>ESP32 4WD WALL-CLIMBING UNIT · DIFFERENTIAL DRIVE</span>
-    <span>70MS TX THROTTLE · AUTO-HALT ON BLUR</span>
+    <span>70MS TX THROTTLE · 250MS HEARTBEAT · AUTO-HALT ON BLUR</span>
   </footer>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
+<script src="./vendor/paho-mqtt.min.js"></script>
 <script>
 const STORAGE_KEY = 'climber04_cfg_v1';
 const SEND_INTERVAL = 70;
+const DRIVE_HEARTBEAT_MS = 250;
+const BOT_WAIT_TIMEOUT_MS = 3000;
+const ESC_EDIT_LOCK_MS = 450;
 const MIN_PWM = 70;
 const TURN_SHARPNESS = 1.25;
 
 let client = null;
 let connected = false;
+let connecting = false;
+let robotOnline = false;
 let manualDisconnect = false;
 let txCount = 0;
 let rxCount = 0;
 let lastTxMs = 0;
+let botWaitTimer = null;
+let driveHeartbeatTimer = null;
 
 let lastSentY = 0;
 let lastSentX = 0;
@@ -2656,13 +2695,18 @@ let escOn = false;
 let escPct = 60;
 let escSendTimer = null;
 let lastEscSend = 0;
+let escDragging = false;
+let escLocalEditUntil = 0;
 
 const el = {
   app: document.getElementById('app'),
   host: document.getElementById('host'),
   port: document.getElementById('port'),
   topic: document.getElementById('topic'),
+  useSsl: document.getElementById('useSsl'),
+  wsProtoTag: document.getElementById('wsProtoTag'),
   statusTopicPreview: document.getElementById('statusTopicPreview'),
+  onlineTopicPreview: document.getElementById('onlineTopicPreview'),
   connectBtn: document.getElementById('connectBtn'),
   quickConnectBtn: document.getElementById('quickConnectBtn'),
   swapHandBtn: document.getElementById('swapHandBtn'),
@@ -2763,12 +2807,27 @@ function getStatusTopic() {
   return t.includes('cmd') ? t.replace('cmd', 'status') : t + '/status';
 }
 
+function getOnlineTopic() {
+  const t = el.topic.value.trim() || 'robot/cmd';
+  return t.includes('cmd') ? t.replace('cmd', 'online') : t + '/online';
+}
+
+function syncTopicPreview() {
+  el.statusTopicPreview.textContent = getStatusTopic();
+  el.onlineTopicPreview.textContent = getOnlineTopic();
+}
+
+function syncSslTag() {
+  el.wsProtoTag.textContent = el.useSsl.checked ? 'WSS // PAHO' : 'WS // PAHO';
+}
+
 function saveConfig() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       host: el.host.value.trim(),
       port: el.port.value,
       topic: el.topic.value.trim(),
+      useSsl: el.useSsl.checked,
       speed: el.speed.value,
       escPct: escPct,
       swapHands: el.app.classList.contains('landscape-swap')
@@ -2777,6 +2836,7 @@ function saveConfig() {
 }
 
 function loadConfig() {
+  el.useSsl.checked = window.location.protocol === 'https:';
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
@@ -2784,6 +2844,7 @@ function loadConfig() {
     if (cfg.host) el.host.value = cfg.host;
     if (cfg.port) el.port.value = cfg.port;
     if (cfg.topic) el.topic.value = cfg.topic;
+    if (typeof cfg.useSsl === 'boolean') el.useSsl.checked = cfg.useSsl;
     if (cfg.speed) el.speed.value = Math.max(50, Math.min(255, parseInt(cfg.speed, 10) || 255));
     if (cfg.escPct) escPct = Math.max(50, Math.min(100, parseInt(cfg.escPct, 10) || 60));
     if (cfg.swapHands) {
@@ -2850,11 +2911,13 @@ function syncEscUI() {
 
 function sendEscLevel(pct, immediate = false) {
   escPct = Math.max(50, Math.min(100, Math.round(pct)));
+  escLocalEditUntil = Date.now() + ESC_EDIT_LOCK_MS;
   syncEscUI();
   saveConfig();
   const fire = () => {
     escSendTimer = null;
     lastEscSend = Date.now();
+    escLocalEditUntil = lastEscSend + ESC_EDIT_LOCK_MS;
     publishRaw('ESC:SET:' + escPct);
   };
   if (escSendTimer) {
@@ -2870,7 +2933,18 @@ function sendEscLevel(pct, immediate = false) {
 }
 
 function toggleEscPower() {
-  escOn = !escOn;
+  if (!connected || !client) {
+    haptic([20, 30, 20]);
+    addLog('Cannot toggle suction ESC while disconnected from broker', 'err');
+    return;
+  }
+  const nextOn = !escOn;
+  if (nextOn && !robotOnline) {
+    haptic([20, 30, 20]);
+    addLog('Cannot enable suction ESC while robot is offline', 'err');
+    return;
+  }
+  escOn = nextOn;
   syncEscUI();
   haptic(escOn ? 18 : 10);
   if (escOn) {
@@ -2921,7 +2995,40 @@ function setRobotBadge(state, text) {
   el.robotState.textContent = text;
 }
 
-function setConnectButtons(isConnected) {
+function clearBotWaitTimer() {
+  if (botWaitTimer) {
+    clearTimeout(botWaitTimer);
+    botWaitTimer = null;
+  }
+}
+
+function stopDriveHeartbeat() {
+  if (driveHeartbeatTimer) {
+    clearTimeout(driveHeartbeatTimer);
+    driveHeartbeatTimer = null;
+  }
+}
+
+function scheduleDriveHeartbeat() {
+  stopDriveHeartbeat();
+  if (!connected || !client || (targetY === 0 && targetX === 0)) return;
+  driveHeartbeatTimer = setTimeout(() => {
+    driveHeartbeatTimer = null;
+    if (!connected || !client || (targetY === 0 && targetX === 0)) return;
+    lastSendTime = Date.now();
+    publishRaw(`DRIVE:${targetY},${targetX}`, { silent: true });
+    scheduleDriveHeartbeat();
+  }, DRIVE_HEARTBEAT_MS);
+}
+
+function setConnectButtons(isConnected, isConnecting = false) {
+  if (isConnecting) {
+    el.connectBtn.textContent = 'Cancel Connect';
+    el.connectBtn.classList.add('disconnect');
+    el.quickConnectBtn.textContent = 'Cancel';
+    el.quickConnectBtn.classList.add('disconnect');
+    return;
+  }
   el.connectBtn.textContent = isConnected ? 'Disconnect Broker' : 'Connect Broker';
   el.connectBtn.classList.toggle('disconnect', isConnected);
   el.quickConnectBtn.textContent = isConnected ? 'Disconnect' : 'Connect';
@@ -2929,31 +3036,66 @@ function setConnectButtons(isConnected) {
 }
 
 function toggleConnect() {
+  if (connecting) {
+    const stale = client;
+    client = null;
+    connecting = false;
+    connected = false;
+    robotOnline = false;
+    clearBotWaitTimer();
+    stopDriveHeartbeat();
+    if (escSendTimer) {
+      clearTimeout(escSendTimer);
+      escSendTimer = null;
+    }
+    lastTxMs = 0;
+    if (stale) {
+      try { stale.disconnect(); } catch (_) {}
+    }
+    setLinkStatus('', 'DISCONNECTED');
+    setRobotBadge('', 'OFFLINE');
+    el.rttVal.textContent = '-- ms';
+    setConnectButtons(false, false);
+    addLog('Connection attempt cancelled', 'sys');
+    return;
+  }
+
   if (connected && client) {
     manualDisconnect = true;
+    stopDriveHeartbeat();
+    clearBotWaitTimer();
+    if (escSendTimer) {
+      clearTimeout(escSendTimer);
+      escSendTimer = null;
+    }
     setDrive(0, 0, true);
     if (escOn) publishRaw('ESC:OFF');
-    try { client.disconnect(); } catch (_) {}
+    lastTxMs = 0;
+    const oldClient = client;
+    client = null;
     connected = false;
+    connecting = false;
+    robotOnline = false;
+    try { oldClient.disconnect(); } catch (_) {}
     escOn = false;
     syncEscUI();
     setLinkStatus('', 'DISCONNECTED');
     setRobotBadge('', 'OFFLINE');
     el.rttVal.textContent = '-- ms';
-    setConnectButtons(false);
+    setConnectButtons(false, false);
     addLog('Disconnected by operator', 'sys');
     return;
   }
 
   if (typeof Paho === 'undefined' || !Paho.Client) {
     setLinkStatus('error', 'PAHO MISSING');
-    addLog('Paho MQTT library failed to load (check internet)', 'err');
+    addLog('Paho MQTT library failed to load (check web/vendor/paho-mqtt.min.js)', 'err');
     return;
   }
 
   const host = el.host.value.trim();
   const port = parseInt(el.port.value, 10);
-  if (!host || !port) {
+  if (!host || !port || port < 1 || port > 65535) {
     setLinkStatus('error', 'INVALID HOST');
     addLog('Specify valid broker host and WebSocket port', 'err');
     setMobileTab('mqtt');
@@ -2962,20 +3104,54 @@ function toggleConnect() {
 
   saveConfig();
   manualDisconnect = false;
+  connecting = true;
+  robotOnline = false;
+  clearBotWaitTimer();
+  stopDriveHeartbeat();
+
+  const useSSL = el.useSsl.checked;
+  const proto = useSSL ? 'wss' : 'ws';
   const cid = 'climber_' + Math.random().toString(16).slice(2, 8);
+  const subTopic = getStatusTopic();
+  const onlineTopic = getOnlineTopic();
+
+  setConnectButtons(false, true);
   setLinkStatus('warn', 'CONNECTING...');
   setRobotBadge('warn', 'WAIT');
-  addLog(`Dialing ws://${host}:${port}/`, 'sys');
+  addLog(`Dialing ${proto}://${host}:${port}/`, 'sys');
 
-  client = new Paho.Client(host, port, '/', cid);
+  let localClient = null;
+  try {
+    localClient = new Paho.Client(host, port, '/', cid);
+  } catch (err) {
+    connecting = false;
+    client = null;
+    setLinkStatus('error', 'CONNECT FAILED');
+    setRobotBadge('error', 'OFFLINE');
+    setConnectButtons(false, false);
+    addLog('Client init failed: ' + (err && err.message ? err.message : 'invalid config'), 'err');
+    return;
+  }
+  client = localClient;
 
-  client.onConnectionLost = (resp) => {
+  localClient.onConnectionLost = (resp) => {
+    if (localClient !== client) return;
+    client = null;
+    connecting = false;
     connected = false;
+    robotOnline = false;
+    clearBotWaitTimer();
+    stopDriveHeartbeat();
+    if (escSendTimer) {
+      clearTimeout(escSendTimer);
+      escSendTimer = null;
+    }
+    lastTxMs = 0;
     escOn = false;
     syncEscUI();
-    setConnectButtons(false);
+    setConnectButtons(false, false);
     el.rttVal.textContent = '-- ms';
-    setRobotBadge('', 'OFFLINE');
+    setRobotBadge('error', 'OFFLINE');
     if (manualDisconnect) {
       manualDisconnect = false;
       return;
@@ -2984,19 +3160,60 @@ function toggleConnect() {
     addLog('Link lost: ' + (resp.errorMessage || 'unknown'), 'err');
   };
 
-  client.onMessageArrived = (msg) => {
+  localClient.onMessageArrived = (msg) => {
+    if (localClient !== client) return;
     rxCount += 1;
     updatePktStats();
+    const topicName = msg.destinationName;
     const payload = msg.payloadString.trim().toUpperCase();
-    if (lastTxMs > 0) {
+    if (topicName !== onlineTopic && lastTxMs > 0) {
       const rtt = Math.min(9999, Math.max(1, Math.round(performance.now() - lastTxMs)));
       el.rttVal.textContent = rtt + ' ms';
       lastTxMs = 0;
     }
-    if (payload.startsWith('ESC:')) {
+    if (topicName === onlineTopic) {
+      if (payload === 'ONLINE') {
+        robotOnline = true;
+        clearBotWaitTimer();
+        const cur = el.robotState.textContent;
+        if (cur === 'WAITING BOT' || cur === 'OFFLINE' || cur === 'BT MODE' || cur === 'WAIT') {
+          setRobotBadge('ok', 'READY');
+        }
+      } else if (payload === 'OFFLINE') {
+        robotOnline = false;
+        lastTxMs = 0;
+        clearBotWaitTimer();
+        stopDriveHeartbeat();
+        escOn = false;
+        syncEscUI();
+        setRobotBadge('error', 'OFFLINE');
+      } else if (payload === 'MODE_BT') {
+        robotOnline = false;
+        lastTxMs = 0;
+        clearBotWaitTimer();
+        stopDriveHeartbeat();
+        escOn = false;
+        syncEscUI();
+        setRobotBadge('warn', 'BT MODE');
+      }
+    } else if (payload === 'MODE_BT') {
+      robotOnline = false;
+      lastTxMs = 0;
+      clearBotWaitTimer();
+      stopDriveHeartbeat();
+      escOn = false;
+      syncEscUI();
+      setRobotBadge('warn', 'BT MODE');
+    } else if (payload.startsWith('ESC:')) {
+      robotOnline = true;
+      clearBotWaitTimer();
+      const cur = el.robotState.textContent;
+      if (cur === 'WAITING BOT' || cur === 'OFFLINE' || cur === 'BT MODE' || cur === 'WAIT') {
+        setRobotBadge('ok', 'READY');
+      }
       const parts = payload.split(':');
       escOn = parts[1] === 'ON';
-      if (parts.length >= 3) {
+      if (parts.length >= 3 && !escDragging && Date.now() >= escLocalEditUntil) {
         const rxPct = parseInt(parts[2], 10);
         if (!Number.isNaN(rxPct) && rxPct >= 50 && rxPct <= 100) {
           escPct = rxPct;
@@ -3005,47 +3222,92 @@ function toggleConnect() {
       }
       syncEscUI();
     } else if (payload === 'READY') {
+      robotOnline = true;
+      clearBotWaitTimer();
       setRobotBadge('ok', 'READY');
-    } else if (payload === 'MODE_BT') {
-      escOn = false;
-      syncEscUI();
-      setRobotBadge('warn', 'BT MODE');
     } else if (payload === 'STOP') {
+      robotOnline = true;
+      clearBotWaitTimer();
       setRobotBadge('ok', 'IDLE');
-    } else if (payload.startsWith('DRIVE:') || payload.startsWith('FORWARD') || payload.startsWith('BACKWARD') || payload === 'LEFT' || payload === 'RIGHT') {
+    } else if (payload.startsWith('DRIVE:')) {
+      robotOnline = true;
+      clearBotWaitTimer();
+      const coords = payload.slice(6).split(',');
+      const ry = parseInt(coords[0], 10) || 0;
+      const rx = parseInt(coords[1], 10) || 0;
+      setRobotBadge('ok', (ry === 0 && rx === 0) ? 'IDLE' : 'DRIVING');
+    } else if (payload.startsWith('FORWARD') || payload.startsWith('BACKWARD') || payload === 'LEFT' || payload === 'RIGHT') {
+      robotOnline = true;
+      clearBotWaitTimer();
       setRobotBadge('ok', 'DRIVING');
     }
-    addLog(`${msg.destinationName} → ${msg.payloadString}`, 'rx');
+    addLog(`${topicName} → ${msg.payloadString}`, 'rx');
   };
 
-  client.connect({
-    timeout: 6,
-    useSSL: false,
-    onSuccess: () => {
-      connected = true;
-      setLinkStatus('ok', `${host}:${port}`);
-      setRobotBadge('ok', 'LINKED');
-      setConnectButtons(true);
-      const subTopic = getStatusTopic();
-      client.subscribe(subTopic);
-      addLog(`Connected · sub ${subTopic}`, 'sys');
-      setTimeout(() => { if (connected) publishRaw('ESC:STATUS'); }, 150);
-      haptic(18);
-      if (el.app.getAttribute('data-mobile-tab') === 'mqtt') {
-        setMobileTab('drive');
+  try {
+    localClient.connect({
+      timeout: 6,
+      useSSL: useSSL,
+      onSuccess: () => {
+        if (localClient !== client) {
+          try { localClient.disconnect(); } catch (_) {}
+          return;
+        }
+        connecting = false;
+        connected = true;
+        robotOnline = false;
+        escDragging = false;
+        escLocalEditUntil = 0;
+        lastTxMs = 0;
+        setLinkStatus('ok', `${host}:${port}`);
+        setRobotBadge('warn', 'WAITING BOT');
+        setConnectButtons(true, false);
+        localClient.subscribe(subTopic);
+        localClient.subscribe(onlineTopic);
+        addLog(`Connected · sub ${subTopic}, ${onlineTopic}`, 'sys');
+        clearBotWaitTimer();
+        botWaitTimer = setTimeout(() => {
+          botWaitTimer = null;
+          if (localClient === client && connected && !robotOnline && el.robotState.textContent === 'WAITING BOT') {
+            setRobotBadge('error', 'OFFLINE');
+            addLog('No response from robot (ESP32 offline or in BT mode)', 'err');
+          }
+        }, BOT_WAIT_TIMEOUT_MS);
+        setTimeout(() => {
+          if (localClient === client && connected) publishRaw('ESC:STATUS');
+        }, 150);
+        haptic(18);
+        if (el.app.getAttribute('data-mobile-tab') === 'mqtt') {
+          setMobileTab('drive');
+        }
+      },
+      onFailure: (err) => {
+        if (localClient !== client) return;
+        client = null;
+        connecting = false;
+        connected = false;
+        robotOnline = false;
+        clearBotWaitTimer();
+        stopDriveHeartbeat();
+        setLinkStatus('error', 'CONNECT FAILED');
+        setRobotBadge('error', 'OFFLINE');
+        setConnectButtons(false, false);
+        addLog('Connect failed: ' + (err.errorMessage || 'timeout'), 'err');
       }
-    },
-    onFailure: (err) => {
-      connected = false;
-      setLinkStatus('error', 'CONNECT FAILED');
-      setRobotBadge('error', 'OFFLINE');
-      setConnectButtons(false);
-      addLog('Connect failed: ' + (err.errorMessage || 'timeout'), 'err');
-    }
-  });
+    });
+  } catch (err) {
+    client = null;
+    connecting = false;
+    connected = false;
+    robotOnline = false;
+    setLinkStatus('error', 'CONNECT FAILED');
+    setRobotBadge('error', 'OFFLINE');
+    setConnectButtons(false, false);
+    addLog('Connect failed: ' + (err && err.message ? err.message : 'exception'), 'err');
+  }
 }
 
-function publishRaw(payload) {
+function publishRaw(payload, opts = {}) {
   if (!connected || !client) return;
   const topic = el.topic.value.trim() || 'robot/cmd';
   const msg = new Paho.Message(payload);
@@ -3054,9 +3316,11 @@ function publishRaw(payload) {
   msg.retained = false;
   client.send(msg);
   txCount += 1;
-  lastTxMs = performance.now();
   updatePktStats();
-  addLog(`${topic} ← ${payload}`, 'tx');
+  if (!opts.silent) {
+    lastTxMs = performance.now();
+    addLog(`${topic} ← ${payload}`, 'tx');
+  }
 }
 
 function applyMinPwm(v) {
@@ -3212,9 +3476,11 @@ function flushDrive(force = false) {
   lastSentX = targetX;
   lastSendTime = Date.now();
   if (targetY === 0 && targetX === 0) {
+    stopDriveHeartbeat();
     publishRaw('STOP');
   } else {
     publishRaw(`DRIVE:${targetY},${targetX}`);
+    if (connected) scheduleDriveHeartbeat();
   }
 }
 
@@ -3457,10 +3723,24 @@ function setSpeedValue(val) {
   }
 }
 
+function isTextInputFocused() {
+  const active = document.activeElement;
+  if (!active) return false;
+  if (active.isContentEditable) return true;
+  const tag = active.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') {
+    const type = (active.type || 'text').toLowerCase();
+    return !['range', 'button', 'submit', 'reset', 'checkbox', 'radio'].includes(type);
+  }
+  return false;
+}
+
 document.addEventListener('keydown', (e) => {
-  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (isTextInputFocused()) return;
   const k = e.key.toLowerCase();
-  if (k === ' ') {
+  if (k === ' ' || e.code === 'Space') {
     e.preventDefault();
     triggerEmergencyStop();
     return;
@@ -3470,9 +3750,22 @@ document.addEventListener('keydown', (e) => {
   if (k === '3') { setSpeedValue(255); return; }
   if (k === '[') { setSpeedValue(parseInt(el.speed.value, 10) - 15); return; }
   if (k === ']') { setSpeedValue(parseInt(el.speed.value, 10) + 15); return; }
-  if (k === 'f') { toggleEscPower(); return; }
-  if (k === '-' || k === '_') { sendEscLevel(escPct - 5, true); return; }
-  if (k === '=' || k === '+') { sendEscLevel(escPct + 5, true); return; }
+  if (k === 'f') {
+    if (e.repeat) return;
+    e.preventDefault();
+    toggleEscPower();
+    return;
+  }
+  if (k === '-' || k === '_') {
+    e.preventDefault();
+    sendEscLevel(escPct - 5, true);
+    return;
+  }
+  if (k === '=' || k === '+') {
+    e.preventDefault();
+    sendEscLevel(escPct + 5, true);
+    return;
+  }
 
   if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) return;
   e.preventDefault();
@@ -3489,15 +3782,29 @@ document.addEventListener('keyup', (e) => {
 });
 
 function safeHaltAll() {
+  stopDriveHeartbeat();
   heldKeys.clear();
   syncKeycapHUD();
   clearDpadState();
   resetJoystick(true);
 }
 
-window.addEventListener('blur', safeHaltAll);
+window.addEventListener('pointerup', () => {
+  escDragging = false;
+});
+window.addEventListener('pointercancel', () => {
+  escDragging = false;
+});
+window.addEventListener('blur', () => {
+  escDragging = false;
+  safeHaltAll();
+});
 window.addEventListener('orientationchange', safeHaltAll);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) safeHaltAll();
+});
 window.addEventListener('pagehide', () => {
+  stopDriveHeartbeat();
   if (connected) publishRaw('STOP');
 });
 
@@ -3505,10 +3812,22 @@ window.addEventListener('pagehide', () => {
   node.addEventListener('contextmenu', (e) => e.preventDefault());
 });
 
-el.btnStop.addEventListener('click', triggerEmergencyStop);
-el.btnStopLand.addEventListener('click', triggerEmergencyStop);
-el.connectBtn.addEventListener('click', toggleConnect);
-el.quickConnectBtn.addEventListener('click', toggleConnect);
+el.btnStop.addEventListener('click', () => {
+  triggerEmergencyStop();
+  el.btnStop.blur();
+});
+el.btnStopLand.addEventListener('click', () => {
+  triggerEmergencyStop();
+  el.btnStopLand.blur();
+});
+el.connectBtn.addEventListener('click', () => {
+  toggleConnect();
+  el.connectBtn.blur();
+});
+el.quickConnectBtn.addEventListener('click', () => {
+  toggleConnect();
+  el.quickConnectBtn.blur();
+});
 
 el.linkPill.addEventListener('click', () => {
   setMobileTab('mqtt');
@@ -3530,40 +3849,68 @@ el.swapHandBtn.addEventListener('click', () => {
 });
 
 el.speed.addEventListener('input', () => setSpeedValue(parseInt(el.speed.value, 10)));
+el.speed.addEventListener('pointerup', () => el.speed.blur());
+el.speed.addEventListener('pointercancel', () => el.speed.blur());
+el.speed.addEventListener('change', () => el.speed.blur());
 
 el.presets.forEach((btn) => {
   btn.addEventListener('click', () => {
     haptic(10);
     setSpeedValue(parseInt(btn.dataset.speed, 10));
+    btn.blur();
   });
 });
 
-el.escToggleBtn.addEventListener('click', toggleEscPower);
+el.escToggleBtn.addEventListener('click', () => {
+  toggleEscPower();
+  el.escToggleBtn.blur();
+});
+
+el.escSlider.addEventListener('pointerdown', () => {
+  escDragging = true;
+});
+
+const finishEscDrag = () => {
+  escDragging = false;
+  el.escSlider.blur();
+};
+
+el.escSlider.addEventListener('pointerup', finishEscDrag);
+el.escSlider.addEventListener('pointercancel', finishEscDrag);
 
 el.escSlider.addEventListener('input', () => {
   sendEscLevel(parseInt(el.escSlider.value, 10), false);
 });
 
 el.escSlider.addEventListener('change', () => {
+  escDragging = false;
   sendEscLevel(parseInt(el.escSlider.value, 10), true);
+  el.escSlider.blur();
 });
 
 el.escPresets.forEach((btn) => {
   btn.addEventListener('click', () => {
     haptic(10);
     sendEscLevel(parseInt(btn.dataset.esc, 10), true);
+    btn.blur();
   });
+});
+
+el.useSsl.addEventListener('change', () => {
+  syncSslTag();
+  saveConfig();
+  el.useSsl.blur();
 });
 
 [el.host, el.port, el.topic].forEach((input) => {
   input.addEventListener('input', () => {
-    el.statusTopicPreview.textContent = getStatusTopic();
+    syncTopicPreview();
     saveConfig();
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       input.blur();
-      if (!connected) toggleConnect();
+      if (!connected && !connecting) toggleConnect();
     }
   });
 });
@@ -3578,7 +3925,8 @@ el.clearLogBtn.addEventListener('click', () => {
 
 buildDialTicks();
 loadConfig();
-el.statusTopicPreview.textContent = getStatusTopic();
+syncTopicPreview();
+syncSslTag();
 syncSpeedUI();
 syncEscUI();
 updateTelemetryUI(0, 0);
